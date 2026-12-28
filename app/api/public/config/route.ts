@@ -15,9 +15,9 @@ function effective(db: DB, mode: 'pickup' | 'delivery') {
   const now = Date.now();
   const manualOff = !!manual && new Date(manual.until).getTime() > now;
   const manualOn = !!manualOnEntry && new Date(manualOnEntry.until).getTime() > now;
-  const open = isOpenAt(hours, new Date(now), special);
-  const next = manualOff ? nextOpening(hours, new Date(Math.max(now, new Date(manual.until).getTime() - 1)), special)
-    : (open || manualOn) ? null : nextOpening(hours, new Date(now), special);
+  const open = isOpenAt(hours, new Date(now), special, db.settings.vacations);
+  const next = manualOff ? nextOpening(hours, new Date(Math.max(now, new Date(manual.until).getTime() - 1)), special, db.settings.vacations)
+    : (open || manualOn) ? null : nextOpening(hours, new Date(now), special, db.settings.vacations);
   return {
     enabled: (open || manualOn) && !manualOff,
     open,
@@ -72,6 +72,7 @@ export async function GET() {
     stripe_enabled: !!stripeCheckout(db.settings),
     hours: db.settings.hours,
     specialHours: db.settings.specialHours ?? { pickup: {}, delivery: {} },
+    vacations: db.settings.vacations ?? [],
     catalog: { categories, products },
     zones: db.zones.filter((z) => z.active).sort((a, b) => a.sort - b.sort).map((z) => ({
       id: z.id, places: z.places, plz: z.plz, min: z.min, fee: z.fee,

@@ -150,7 +150,7 @@ function slots(mode: string) {
       const value = b.date + ' ' + t;
       const slot = parseBerlinSlot(value);
       if (!slot || slot.getTime() < now + 55 * 60_000 || slot.getTime() > now + 45 * 86_400_000) return;
-      if (!testOn() && (slot.getTime() < pausedUntil || (hours && !(slot.getTime() < openUntil) && !isOpenAt(hours, slot, shop?.specialHours?.[key])))) return;
+      if (!testOn() && (slot.getTime() < pausedUntil || (hours && !(slot.getTime() < openUntil) && !isOpenAt(hours, slot, shop?.specialHours?.[key], shop?.vacations)))) return;
       g.items.push({ v: value, l: t + ' Uhr' });
     });
     if (g.items.length) out.push(g);
@@ -1426,6 +1426,36 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
                 </ul>
                 <p className="fine">Mindestwerte gelten für den Warenwert. Liefergebühr und Pfand kommen hinzu. Abholung ist ohne Mindestbestellwert möglich.</p>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="anfahrt" className="info">
+          <div className="wrap">
+            <div className="info-h" data-motion="reveal">
+              <div>
+                <p className="eyebrow">Anfahrt</p>
+                <h2 className="wide">So findest du uns</h2>
+              </div>
+              <p>Döner Station am Kaufland · Brenkhäuser Straße 14 · 37671 Höxter</p>
+            </div>
+            <p className="info-lead" data-motion="reveal">Wir sitzen direkt am Kaufland in Höxter. Komm vorbei und hole dir deinen Döner frisch – oder lass ihn dir liefern.</p>
+            <div className="map-frame" data-motion="reveal">
+              <iframe
+                title="Karte: Döner Station, Brenkhäuser Straße 14, 37671 Höxter"
+                src="https://www.google.com/maps?q=Brenkh%C3%A4user%20Stra%C3%9Fe%2014%2C%2037671%20H%C3%B6xter&output=embed"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+              />
+            </div>
+            <div className="map-actions" data-motion="reveal">
+              <address className="map-address">
+                Döner Station am Kaufland<br />
+                Brenkhäuser Straße 14<br />
+                37671 Höxter
+              </address>
+              <a className="btn btn-gold" href="https://www.google.com/maps/dir/?api=1&amp;destination=Brenkh%C3%A4user%20Stra%C3%9Fe%2014%2C%2037671%20H%C3%B6xter" target="_blank" rel="noopener noreferrer">Route planen</a>
             </div>
           </div>
         </section>

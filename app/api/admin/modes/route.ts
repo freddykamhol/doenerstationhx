@@ -20,8 +20,8 @@ export async function POST(req: Request) {
     const current = sessionInDB(db, s.tokenHash);
     if (!current || isDemo(current.user)) return NextResponse.json({ error: 'Keine Berechtigung' }, { status: 403 });
     db.settings.manualOn = db.settings.manualOn ?? { pickup: null, delivery: null };
-    const until = action === 'off' ? nextOpening(db.settings.hours[mode], new Date(), db.settings.specialHours?.[mode])?.toISOString()
-      : action === 'open' ? nextClosing(db.settings.hours[mode], new Date(), db.settings.specialHours?.[mode])?.toISOString() : null;
+    const until = action === 'off' ? nextOpening(db.settings.hours[mode], new Date(), db.settings.specialHours?.[mode], db.settings.vacations)?.toISOString()
+      : action === 'open' ? nextClosing(db.settings.hours[mode], new Date(), db.settings.specialHours?.[mode], db.settings.vacations)?.toISOString() : null;
     if (action !== 'on' && until === null) {
       return NextResponse.json({ error: 'Keine nächste Öffnung berechenbar. Bitte Öffnungszeiten prüfen.' }, { status: 422 });
     }

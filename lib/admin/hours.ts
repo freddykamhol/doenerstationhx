@@ -4,6 +4,7 @@ export type Mode = 'pickup' | 'delivery';
 export type DayHours = { open: string; close: string } | null; // null = geschlossen
 export type WeekHours = Record<number, DayHours>; // 0=So … 6=Sa
 export type SpecialHours = Record<string, DayHours>;
+export interface Vacation { from: string; to: string; note?: string }
 
 export const DEFAULT_HOURS: Record<Mode, WeekHours> = {
   pickup: { 0: null, 1: { open: '11:30', close: '21:00' }, 2: { open: '11:30', close: '21:00' }, 3: { open: '11:30', close: '21:00' }, 4: { open: '11:30', close: '21:00' }, 5: { open: '11:30', close: '21:00' }, 6: { open: '11:30', close: '21:00' } },
@@ -63,16 +64,40 @@ function isWithin(day: DayHours, minutes: number, prevDay: DayHours): boolean {
   return false;
 }
 
-function calendarHours(hours: WeekHours, special: SpecialHours, day: Date) {
+function calendarHours(hours: WeekHours, special: SpecialHours, day: Date, vacations: Vacation[] = []) {
   const key = day.toISOString().slice(0, 10);
-  return Object.hasOwn(special, key) ? special[key] : hours[day.getUTCDay()] ?? null;
+  if (Object.hasOwn(special, key)) return special[key];
+  if (isVacationDate(key, vacations)) return null;
+  return hours[day.getUTCDay()] ?? null;
 }
 
-export function isOpenAt(hours: WeekHours, date = new Date(), special: SpecialHours = {}): boolean {
+export function isVacationDate(dateStr: string, vacations: Vacation[] = []): boolean {
+  return vacations.some((v) => dateStr >= v.from && dateStr <= v.to);
+}
+
+export function validateVacations(value: unknown): value is Vacation[] {
+  if (!Array.isArray(value) || value.length > 20) return false;
+  const ranges: [string, string][] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const { from, to, note } = entry as Partial<Vacation>;
+    if (typeof from !== 'string' || typeof to !== 'string' || !parseBerlinSlot(from + ' 00:00') || !parseBerlinSlot(to + ' 00:00')) return false;
+    if (from > to) return false;
+    const days = (Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86_400_000;
+    if (!Number.isFinite(days) || days > 366) return false;
+    if (note !== undefined && (typeof note !== 'string' || note.length > 120 || /[\r\n\x00]/.test(note))) return false;
+    ranges.push([from, to]);
+  }
+  ranges.sort(([a], [b]) => a.localeCompare(b));
+  for (let i = 1; i < ranges.length; i++) if (ranges[i][0] <= ranges[i - 1][1]) return false;
+  return true;
+}
+
+export function isOpenAt(hours: WeekHours, date = new Date(), special: SpecialHours = {}, vacations: Vacation[] = []): boolean {
   const { minutes, dateStr } = berlinParts(date);
   const day = new Date(dateStr + 'T00:00:00Z');
   const previous = new Date(day.getTime() - 86_400_000);
-  return isWithin(calendarHours(hours, special, day), minutes, calendarHours(hours, special, previous));
+  return isWithin(calendarHours(hours, special, day, vacations), minutes, calendarHours(hours, special, previous, vacations));
 }
 
 const berlinOffset = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName: 'shortOffset' });
@@ -102,12 +127,12 @@ export function parseBerlinSlot(value: string) {
   return null;
 }
 
-function nextBoundary(hours: WeekHours, from: Date, key: 'open' | 'close', special: SpecialHours) {
+function nextBoundary(hours: WeekHours, from: Date, key: 'open' | 'close', special: SpecialHours, vacations: Vacation[] = []) {
   const local = berlinParts(from);
   const day = Date.parse(local.dateStr + 'T00:00:00Z');
   for (let d = key === 'close' ? -1 : 0; d < 14; d++) {
     const wall = new Date(day + d * 86_400_000);
-    const hoursForDay = calendarHours(hours, special, wall);
+    const hoursForDay = calendarHours(hours, special, wall, vacations);
     if (!hoursForDay) continue;
     const minute = hm(hoursForDay[key]);
     if (key === 'close' && minute < hm(hoursForDay.open)) wall.setUTCDate(wall.getUTCDate() + 1);
@@ -124,12 +149,12 @@ function nextBoundary(hours: WeekHours, from: Date, key: 'open' | 'close', speci
   return null;
 }
 
-export function nextOpening(hours: WeekHours, from = new Date(), special: SpecialHours = {}): Date | null {
-  return nextBoundary(hours, from, 'open', special);
+export function nextOpening(hours: WeekHours, from = new Date(), special: SpecialHours = {}, vacations: Vacation[] = []): Date | null {
+  return nextBoundary(hours, from, 'open', special, vacations);
 }
 
-export function nextClosing(hours: WeekHours, from = new Date(), special: SpecialHours = {}): Date | null {
-  return nextBoundary(hours, from, 'close', special);
+export function nextClosing(hours: WeekHours, from = new Date(), special: SpecialHours = {}, vacations: Vacation[] = []): Date | null {
+  return nextBoundary(hours, from, 'close', special, vacations);
 }
 
 export function formatBerlinTime(date: Date): string {

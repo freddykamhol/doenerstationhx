@@ -6,7 +6,7 @@ import { SECTIONS, PRODUCTS, ZONES, type SeedGroup } from '../data';
 import type { PoolConnection } from 'mysql2/promise';
 import { UPLOAD_DIR, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from './uploads';
 import { insertMariaAsset, mariaConfig, mariaKeyProof, mariaPool, mariaRequested, readMariaAsset, readMariaState } from './mariadb-store';
-import { DEFAULT_HOURS, type WeekHours, type SpecialHours } from './hours';
+import { DEFAULT_HOURS, type WeekHours, type SpecialHours, type Vacation } from './hours';
 
 export type Role = 'webmaster' | 'admin' | 'staff';
 
@@ -56,6 +56,7 @@ export interface LogEntry {
 export interface Settings {
   hours: { pickup: WeekHours; delivery: WeekHours };
   specialHours?: { pickup: SpecialHours; delivery: SpecialHours };
+  vacations?: Vacation[];
   manualOff: { pickup: { until: string; by: string; reason: string } | null; delivery: { until: string; by: string; reason: string } | null };
   manualOn: { pickup: { until: string; by: string; reason: string } | null; delivery: { until: string; by: string; reason: string } | null };
   telegram: { enabled: boolean; botToken: string; chatId: string; chats: { orders: { enabled: boolean; chatId: string }; driver: { enabled: boolean; chatId: string } } };
@@ -136,6 +137,7 @@ function seed(): DB {
       hours: JSON.parse(JSON.stringify(DEFAULT_HOURS)),
       manualOff: { pickup: null, delivery: null },
       manualOn: { pickup: null, delivery: null },
+      vacations: [],
       telegram: { enabled: false, botToken: '', chatId: '', chats: { orders: { enabled: false, chatId: '' }, driver: { enabled: false, chatId: '' } } },
       smtp: { enabled: false, host: '', port: 587, secure: false, user: '', pass: '', from: '', orderEmail: 'orders@doenerstation-hoexter.de' },
       mariadb: { enabled: false, host: '', port: 3306, database: '', user: '', pass: '', ssl: 'required' },
@@ -181,9 +183,14 @@ function assertLocalStoreSelected() {
 }
 
 export function loadLegacyDB(): DB {
-  assertLocalStoreSelected();
   const source = readLocalFile(DB_FILE);
-  return source ? parseState(source) : seed();
+  if (!source) {
+    if (process.env.NODE_ENV === 'production') {
+      console.warn('Keine data/db.json gefunden – lege neuen Datenbestand an. ADMIN_STORE=json empfohlen.');
+    }
+    return seed();
+  }
+  return parseState(source);
 }
 
 function assertLocalDirectory(directory: string) {

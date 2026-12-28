@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { useSession, api } from '../_lib';
-import type { DayHours, Mode, SpecialHours } from '@/lib/admin/hours';
+import type { DayHours, Mode, SpecialHours, Vacation } from '@/lib/admin/hours';
 import { AdminHeading } from '../_ui';
 
 const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -10,6 +10,9 @@ export default function SettingsPage() {
   const { user, csrf, loading } = useSession();
   const [exceptionMode, setExceptionMode] = useState<Mode>('pickup');
   const [exceptionDate, setExceptionDate] = useState('');
+  const [vacationFrom, setVacationFrom] = useState('');
+  const [vacationTo, setVacationTo] = useState('');
+  const [vacationNote, setVacationNote] = useState('');
   const [settings, setSettings] = useState<any>(null);
   const [master, setMaster] = useState('');
   const [newMaster, setNewMaster] = useState('');
@@ -83,6 +86,14 @@ export default function SettingsPage() {
 
   const s = settings;
   const specialHours: Record<Mode, SpecialHours> = s.specialHours ?? { pickup: {}, delivery: {} };
+  const vacations: Vacation[] = s.vacations ?? [];
+  const setVacations = (next: Vacation[]) => setSettings({ ...s, vacations: next });
+  const addVacation = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!vacationFrom || !vacationTo || vacationFrom > vacationTo) return;
+    setVacations([...vacations, { from: vacationFrom, to: vacationTo, ...(vacationNote.trim() ? { note: vacationNote.trim() } : {}) }].sort((a, b) => a.from.localeCompare(b.from)));
+    setVacationFrom(''); setVacationTo(''); setVacationNote('');
+  };
   const setException = (mode: Mode, date: string, value: DayHours | undefined) => {
     const next = { ...specialHours[mode] };
     if (value === undefined) delete next[date];
@@ -152,7 +163,21 @@ export default function SettingsPage() {
             </>}
             <button type="button" className="adm-btn" onClick={() => setException(mode, date, undefined)}>Entfernen</button>
           </div>))}
-        <button className="adm-btn gold" onClick={() => save({ hours: s.hours, specialHours }, 'Öffnungszeiten')}>Öffnungszeiten speichern</button>
+        <h3>Urlaubszeiträume</h3>
+        <p className="adm-fine">In Urlaubszeiträumen ist der Shop geschlossen – für Abholung und Lieferung. Ein expliziter Eintrag bei den Sonderöffnungszeiten hat am jeweiligen Datum Vorrang.</p>
+        <form className="adm-form grid" onSubmit={addVacation}>
+          <label>Von<input type="date" required value={vacationFrom} onChange={(event) => setVacationFrom(event.target.value)} /></label>
+          <label>Bis<input type="date" required value={vacationTo} onChange={(event) => setVacationTo(event.target.value)} /></label>
+          <label>Hinweis (optional)<input type="text" maxLength={120} value={vacationNote} placeholder="z. B. Betriebsurlaub" onChange={(event) => setVacationNote(event.target.value)} /></label>
+          <button type="submit" className="adm-btn">Zeitraum hinzufügen</button>
+        </form>
+        {vacations.map((v, i) => (
+          <div className="adm-day" key={v.from + '-' + v.to + '-' + i}>
+            <span>{v.from} bis {v.to}{v.note ? ' · ' + v.note : ''}</span>
+            <button type="button" className="adm-btn" onClick={() => setVacations(vacations.filter((_, j) => j !== i))}>Entfernen</button>
+          </div>
+        ))}
+        <button className="adm-btn gold" onClick={() => save({ hours: s.hours, specialHours, vacations }, 'Öffnungszeiten')}>Öffnungszeiten speichern</button>
       </section>
 
       <section className="adm-card adm-settings-card" id="adm-general">
@@ -171,13 +196,16 @@ export default function SettingsPage() {
         <h2>Stripe (Online-Zahlung)</h2>
         <div className="adm-form grid">
           <label className="check"><input type="checkbox" disabled={!s.stripe?.ready} checked={!!s.stripe?.enabled} onChange={(e) => setSettings({ ...s, stripe: { ...s.stripe, enabled: e.target.checked } })} /> Online-Zahlung aktiv</label>
-          <label>Secret Key (leer lassen = behalten)<input type="password" value={s.stripe?.secretKey || ''} placeholder={s.stripe?.hasSecret ? '•••••••• gespeichert' : 'sk_test_…'} onChange={(e) => setSettings({ ...s, stripe: { ...s.stripe, secretKey: e.target.value } })} /></label>
+          <label>Secret Key (leer lassen = behalten)<input type="password" value={s.stripe?.secretKey || ''} placeholder={s.stripe?.hasSecret ? '•••••••• gespeichert' : 'sk_test_… oder rk_test_…'} onChange={(e) => setSettings({ ...s, stripe: { ...s.stripe, secretKey: e.target.value } })} /></label>
           <label>Publishable Key (leer lassen = behalten)<input type="text" value={s.stripe?.publishableKey || ''} placeholder={s.stripe?.hasPublishable ? '•••••••• gespeichert' : 'pk_test_…'} onChange={(e) => setSettings({ ...s, stripe: { ...s.stripe, publishableKey: e.target.value } })} /></label>
         </div>
         <div className="adm-row">
           <button className="adm-btn gold" onClick={() => save({ stripe: s.stripe }, 'Stripe')}>Speichern</button>
         </div>
         <p className="adm-fine">Die Zahlung erfolgt direkt auf der Bestellseite mit Stripe Elements (Karte). Aktiv sobald Secret Key, Publishable Key und Webhook-Geheimnis (<code>STRIPE_WEBHOOK_SECRET</code>) gesetzt sind. Webhook-Events: <code>payment_intent.succeeded</code>, <code>payment_intent.payment_failed</code>, <code>charge.refunded</code>.</p>
+        {s.stripeEnv && (!s.stripeEnv.mode || !s.stripeEnv.origin || !s.stripeEnv.webhook) && (
+          <p className="adm-fine" role="status">Noch fehlend in der Serverumgebung:{!s.stripeEnv.mode ? ' STRIPE_MODE (test oder live)' : ''}{!s.stripeEnv.origin ? ' ADMIN_ORIGIN' : ''}{!s.stripeEnv.webhook ? ' STRIPE_WEBHOOK_SECRET' : ''}</p>
+        )}
       </section>
 
       <section className="adm-card adm-settings-card" id="adm-telegram">

@@ -53,6 +53,7 @@ export default function SiteFooter({ currentPage }: { currentPage?: LegalPage })
               <li><Link href="/#kategorien">Speisekarte</Link></li>
               <li><Link href="/#order">Bestellung starten</Link></li>
               <li><Link href="/#liefergebiete">Liefergebiete &amp; Gebühren</Link></li>
+              <li><Link href="/#anfahrt">Anfahrt</Link></li>
               <li><Link href="/#allergene">Allergene &amp; Zusatzstoffe</Link></li>
             </ul>
           </nav>

@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../lib/admin/hours.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } });
-const { parseBerlinSlot, isOpenAt, nextClosing, nextOpening } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+const { parseBerlinSlot, isOpenAt, nextClosing, nextOpening, validateVacations } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 
 test('Europe/Berlin löst Sommerzeitlücke und doppelte Winterzeit eindeutig auf', () => {
   assert.equal(parseBerlinSlot('2026-03-29 02:00'), null);
@@ -32,4 +32,24 @@ test('Ein Sondertag überschreibt seine Wochenzeiten und übernimmt die Nachtöf
   assert.equal(isOpenAt(hours, midday, { '2026-12-27': null }), false);
   assert.equal(nextOpening(hours, morning, { '2026-12-27': { open: '16:00', close: '18:00' } }).toISOString(),
     '2026-12-27T15:00:00.000Z');
+});
+
+test('Urlaubszeitraum schließt den Shop, Sondertag hat Vorrang', () => {
+  const hours = { 1: { open: '11:30', close: '21:00' }, 2: { open: '11:30', close: '21:00' } };
+  const vacations = [{ from: '2026-12-28', to: '2026-12-29' }];
+  const monday = new Date('2026-12-28T12:00:00Z');
+  const tuesday = new Date('2026-12-29T12:00:00Z');
+  assert.equal(isOpenAt(hours, monday, {}, vacations), false);
+  assert.equal(isOpenAt(hours, tuesday, {}, vacations), false);
+  assert.equal(isOpenAt(hours, monday, { '2026-12-28': { open: '12:00', close: '20:00' } }, vacations), true);
+  assert.equal(nextOpening(hours, monday, {}, vacations).toISOString(), '2027-01-04T10:30:00.000Z');
+});
+
+test('validateVacations prüft Datumsreihenfolge, Überlappung und Hinweis', () => {
+  assert.equal(validateVacations([{ from: '2026-12-24', to: '2026-12-26', note: 'Betriebsurlaub' }]), true);
+  assert.equal(validateVacations([{ from: '2026-12-26', to: '2026-12-24' }]), false);
+  assert.equal(validateVacations([{ from: '2026-02-30', to: '2026-03-01' }]), false);
+  assert.equal(validateVacations([{ from: '2026-12-24', to: '2026-12-26' }, { from: '2026-12-25', to: '2026-12-27' }]), false);
+  assert.equal(validateVacations([{ from: '2026-12-24', to: '2026-12-26', note: 'x'.repeat(121) }]), false);
+  assert.equal(validateVacations('2026-12-24'), false);
 });

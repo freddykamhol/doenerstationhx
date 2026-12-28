@@ -138,7 +138,7 @@ export async function POST(req: Request) {
   const manual = db.settings.manualOff[hoursKey];
   const manualOn = db.settings.manualOn?.[hoursKey];
   const manualOnActive = !!manualOn && new Date(manualOn.until).getTime() > orderTime.getTime();
-  if ((manual && new Date(manual.until).getTime() > orderTime.getTime()) || (!manualOnActive && !isOpenAt(db.settings.hours[hoursKey], orderTime, db.settings.specialHours?.[hoursKey]))) {
+  if ((manual && new Date(manual.until).getTime() > orderTime.getTime()) || (!manualOnActive && !isOpenAt(db.settings.hours[hoursKey], orderTime, db.settings.specialHours?.[hoursKey], db.settings.vacations))) {
     return NextResponse.json({ error: mode + ' ist zum gewählten Zeitpunkt geschlossen.' }, { status: 409 });
   }
   const items: OrderItem[] = [];
@@ -189,7 +189,7 @@ export async function POST(req: Request) {
   }
   const checkoutInputs = (source: typeof db) => JSON.stringify([
     source.settings.acceptingOrders, source.settings.onlineOrders, source.settings.requestEnabled,
-    source.settings.hours[hoursKey], source.settings.specialHours?.[hoursKey], source.settings.manualOff[hoursKey],
+    source.settings.hours[hoursKey], source.settings.specialHours?.[hoursKey], source.settings.vacations, source.settings.manualOff[hoursKey],
     source.settings.manualOn?.[hoursKey], source.settings.stripe, source.settings.smtp.enabled,
     ...requestedItems.map(({ pid }) => findProduct(source, pid, orderTime)),
     mode === 'Lieferung' ? source.zones.find((zone) => zone.active && zone.places.includes(deliveryFields[0])) : null,

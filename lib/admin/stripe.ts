@@ -19,7 +19,7 @@ export function stripeCheckout(settings: Pick<Settings, 'stripe'>) {
   if (!origin || !webhookSecret() || !settings.stripe?.enabled || !settings.stripe.secretKey || !settings.stripe.publishableKey) return null;
   try {
     const key = decryptSecret(settings.stripe.secretKey);
-    if (!new RegExp('^sk_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(key)) return null;
+    if (!new RegExp('^(?:sk|rk)_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(key)) return null;
     if (!new RegExp('^pk_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(settings.stripe.publishableKey)) return null;
     return { origin, live: process.env.STRIPE_MODE === 'live', client: new Stripe(key, { timeout: 8000, maxNetworkRetries: 1 }), publishableKey: settings.stripe.publishableKey };
   } catch { return null; }

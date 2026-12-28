@@ -4,7 +4,7 @@ import { loadDB, mutate, type DB } from '@/lib/admin/store';
 import { getSessionUser, sessionInDB, checkCsrf, canAccessSettings, masterActive, MASTER_TTL_MS, setMasterUntil, verifyPassword, hashPassword, validNewPassword, isDemo } from '@/lib/admin/auth';
 import { addLog, appendLog } from '@/lib/admin/log';
 import { decryptSecret, encryptSecret } from '@/lib/admin/crypto';
-import { parseBerlinSlot, validateHours, type DayHours, type SpecialHours, type WeekHours } from '@/lib/admin/hours';
+import { parseBerlinSlot, validateHours, validateVacations, type DayHours, type SpecialHours, type WeekHours } from '@/lib/admin/hours';
 import { isRecord, readJson, invalidRequest, InvalidRequest } from '@/lib/admin/request';
 import { isChatId, isTelegramToken, isMailbox, targetConfigured, validHost, validPort } from '@/lib/admin/integrations';
 import { checkoutOrigin, stripeCheckout, webhookSecret } from '@/lib/admin/stripe';
@@ -14,13 +14,14 @@ function publicSettings({ settings: s }: DB) {
   const activeStore = mariaRequested() ? mariaConfig() : null;
   const maria = activeStore ?? s.mariadb;
   return {
-    hours: s.hours, specialHours: s.specialHours ?? { pickup: {}, delivery: {} }, manualOff: s.manualOff,
+    hours: s.hours, specialHours: s.specialHours ?? { pickup: {}, delivery: {} }, vacations: s.vacations ?? [], manualOff: s.manualOff,
     telegram: { enabled: s.telegram.enabled, chatId: s.telegram.chatId, hasToken: !!s.telegram.botToken, chats: s.telegram.chats ?? { orders: { enabled: false, chatId: '' }, driver: { enabled: false, chatId: '' } } },
     smtp: { enabled: s.smtp.enabled, host: s.smtp.host, port: s.smtp.port, secure: s.smtp.secure, user: s.smtp.user, from: s.smtp.from, orderEmail: s.smtp.orderEmail, hasPass: !!s.smtp.pass },
     mariadb: { activeStore: !!activeStore, enabled: !!activeStore || s.mariadb.enabled,
       host: maria.host, port: maria.port, database: maria.database, user: maria.user, ssl: activeStore ? 'verify-ca' : s.mariadb.ssl,
       hasPass: !!activeStore || !!s.mariadb.pass },
     stripe: { enabled: !!stripeCheckout(s), hasSecret: !!s.stripe?.secretKey, hasPublishable: !!s.stripe?.publishableKey, ready: !!checkoutOrigin() && !!webhookSecret() },
+    stripeEnv: { mode: process.env.STRIPE_MODE === 'test' || process.env.STRIPE_MODE === 'live', origin: !!checkoutOrigin(), webhook: !!webhookSecret() },
     demoEnabled: s.demoEnabled, acceptingOrders: s.acceptingOrders, onlineOrders: s.onlineOrders,
     requestEnabled: s.requestEnabled, allowPrivateHosts: s.allowPrivateHosts,
   };
@@ -46,8 +47,10 @@ function bool(value: unknown, fallback: boolean): boolean {
 }
 function str(value: unknown, fallback: string, limit: number): string {
   if (value === undefined) return fallback;
-  if (typeof value !== 'string' || value.length > limit || /[\r\n\x00]/.test(value)) throw new InvalidRequest();
-  return value;
+  if (typeof value !== 'string') throw new InvalidRequest();
+  const trimmed = value.trim();
+  if (trimmed.length > limit || /[\r\n\x00]/.test(trimmed)) throw new InvalidRequest();
+  return trimmed;
 }
 function safeHours(hours: WeekHours): WeekHours {
   return Object.fromEntries(Array.from({ length: 7 }, (_, i) => {
@@ -89,6 +92,10 @@ export async function PUT(req: Request) {
       if (body.specialHours !== undefined) {
         if (!isRecord(body.specialHours)) throw new InvalidRequest();
         st.specialHours = { pickup: safeSpecialHours(body.specialHours.pickup), delivery: safeSpecialHours(body.specialHours.delivery) };
+      }
+      if (body.vacations !== undefined) {
+        if (!validateVacations(body.vacations)) throw new InvalidRequest();
+        st.vacations = body.vacations.map((v) => ({ from: v.from, to: v.to, ...(v.note ? { note: v.note } : {}) }));
       }
       for (const key of flags) st[key] = bool(body[key], st[key]);
       if (body.demoEnabled === false) {
@@ -152,21 +159,37 @@ export async function PUT(req: Request) {
       if (body.stripe !== undefined) {
         if (!isRecord(body.stripe)) throw new InvalidRequest();
         const old = db.settings.stripe ?? { enabled: false, secretKey: '', publishableKey: '' };
-        const secret = str(body.stripe.secretKey, '', 256);
-        const publishable = str(body.stripe.publishableKey, '', 256);
+        const secret = str(body.stripe.secretKey, '', 256).replace(/\s+/g, '');
+        const publishable = str(body.stripe.publishableKey, '', 256).replace(/\s+/g, '');
         const enabled = bool(body.stripe.enabled, old.enabled);
-        if (secret && !/^sk_(test|live)_[A-Za-z0-9]{16,}$/.test(secret)) throw new InvalidRequest();
-        if (publishable && !/^pk_(test|live)_[A-Za-z0-9]{16,}$/.test(publishable)) throw new InvalidRequest();
+        if (secret && !/^(?:sk|rk)_(test|live)_[A-Za-z0-9]{16,}$/.test(secret)) {
+          return NextResponse.json({ error: 'Secret Key muss mit sk_… oder rk_… beginnen (mind. 16 Zeichen danach).' }, { status: 400 });
+        }
+        if (publishable && !/^pk_(test|live)_[A-Za-z0-9]{16,}$/.test(publishable)) {
+          return NextResponse.json({ error: 'Publishable Key muss mit pk_… beginnen (mind. 16 Zeichen danach).' }, { status: 400 });
+        }
         if (enabled) {
           const key = secret || (old.secretKey ? decryptSecret(old.secretKey) : '');
           const pk = publishable || old.publishableKey || '';
-          if (!checkoutOrigin() || !webhookSecret() ||
-              !new RegExp('^sk_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(key) ||
-              !new RegExp('^pk_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(pk)) throw new InvalidRequest();
+          if (process.env.STRIPE_MODE !== 'test' && process.env.STRIPE_MODE !== 'live') {
+            return NextResponse.json({ error: 'STRIPE_MODE fehlt in der Serverumgebung (test oder live).' }, { status: 400 });
+          }
+          if (!checkoutOrigin()) {
+            return NextResponse.json({ error: 'ADMIN_ORIGIN fehlt oder ist ungültig (z. B. https://doenerstation-hoexter.de).' }, { status: 400 });
+          }
+          if (!webhookSecret()) {
+            return NextResponse.json({ error: 'STRIPE_WEBHOOK_SECRET fehlt oder ist ungültig (whsec_…).' }, { status: 400 });
+          }
+          if (!new RegExp('^(?:sk|rk)_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(key)) {
+            return NextResponse.json({ error: 'Secret Key passt nicht zu STRIPE_MODE=' + process.env.STRIPE_MODE + ' (z. B. rk_test_… oder sk_test_…).' }, { status: 400 });
+          }
+          if (!new RegExp('^pk_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(pk)) {
+            return NextResponse.json({ error: 'Publishable Key passt nicht zu STRIPE_MODE=' + process.env.STRIPE_MODE + ' (z. B. pk_test_…).' }, { status: 400 });
+          }
         }
         st.stripe = { enabled, secretKey: secret ? encryptSecret(secret) : old.secretKey, publishableKey: publishable || old.publishableKey || '' };
       }
-      const changed = ['hours', 'specialHours', ...flags, 'telegram', 'smtp', 'mariadb', 'stripe'].filter((key) => Object.hasOwn(body, key));
+      const changed = ['hours', 'specialHours', 'vacations', ...flags, 'telegram', 'smtp', 'mariadb', 'stripe'].filter((key) => Object.hasOwn(body, key));
       appendLog(db, s.user.username, 'settings.update', 'settings', changed.join(', '));
       return NextResponse.json({ settings: publicSettings(db) });
     });
