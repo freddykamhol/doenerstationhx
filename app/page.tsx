@@ -352,8 +352,11 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     return '<button type="button" class="tile typo' + on + '" data-act="cat" data-c="' + esc(id) + '"><span class="t-big" aria-hidden="true">' + esc(s.nav) + '</span><span class="t-body"><span class="t-txt"><span class="t-name">' + esc(s.nav) + '</span><span class="t-meta">' + meta + '</span></span>' + go + '</span></button>';
   }
   function renderTilesHTML() {
-    const pics = categoryOrder().filter((id) => Object.hasOwn(TIMG, id)), rest = categoryOrder().filter((id) => !Object.hasOwn(TIMG, id));
-    return '<div class="t-main">' + pics.map(tileHTML).join('') + '</div>' + (rest.length ? '<div class="t-sm">' + rest.map(tileHTML).join('') + '</div>' : '');
+    const order = categoryOrder();
+    const feature = order.find((id) => secById(id)?.sig);
+    const regular = order.filter((id) => id !== feature);
+    return (feature ? tileHTML(feature) : '') +
+      (regular.length ? '<div class="t-main">' + regular.map(tileHTML).join('') + '</div>' : '');
   }
   function renderNavHTML() {
     return categoryOrder().map((id) => { const s = secById(id); return s ? '<button type="button" class="' + (id === S.current.ACT ? 'on' : '') + '" data-act="cat" data-c="' + esc(id) + '"' + (id === S.current.ACT ? ' aria-current="true"' : '') + '>' + esc(s.nav) + '</button>' : ''; }).join('');

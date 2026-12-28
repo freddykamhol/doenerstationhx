@@ -972,6 +972,25 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     await delivery.getByRole('heading', { name: 'Abgeschlossen' }).waitFor();
 
     const { page: desktop } = await isolate({ width: 1440, height: 900 });
+    await desktop.goto(base);
+    const categories = desktop.locator('#tiles');
+    await categories.locator('.tile.feat').waitFor();
+    for (const [width, columns] of [[1440, 5], [820, 3], [390, 2]]) {
+      await desktop.setViewportSize({ width, height: 900 });
+      const { gridWidth, feature, cards } = await categories.evaluate((grid) => {
+        const bounds = (tile) => tile.getBoundingClientRect().toJSON();
+        return {
+          gridWidth: grid.getBoundingClientRect().width,
+          feature: bounds(grid.querySelector('.tile.feat')),
+          cards: Array.from(grid.querySelectorAll('.t-main .tile'), bounds),
+        };
+      });
+      assert(Math.abs(feature.width - gridWidth) < 1);
+      assert(feature.bottom < cards[0].top);
+      assert(cards.slice(0, columns).every((card) => card.top === cards[0].top));
+      assert(cards[columns].top > cards[0].top);
+    }
+    await desktop.setViewportSize({ width: 1440, height: 900 });
     await desktop.goto(base + '/impressum');
     await desktop.getByRole('heading', { name: 'Impressum', level: 1 }).waitFor();
     await desktop.getByRole('navigation', { name: 'Rechtliches' }).getByRole('link', { name: 'Datenschutz' }).click();
