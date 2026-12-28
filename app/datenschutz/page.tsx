@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import LegalPage, { BusinessContact, businessEmail } from '../components/LegalPage';
+import { CookieSettingsButton } from '../components/CookieConsent';
 
 export const metadata: Metadata = { title: 'Datenschutzerklärung | Döner Station Höxter' };
 
@@ -35,10 +36,17 @@ export default function Page() {
     <section>
       <h2>6. Speicherung im Browser und externe Links</h2>
       <p>Der Shop speichert notwendige Informationen im Browser, um den Warenkorb und begonnene Bestell- oder Zahlungsvorgänge fortzuführen. Für die angeforderte E-Mail-Bestätigung und die Anmeldung an der Betriebsverwaltung werden Sitzungscookies verwendet. Einzelheiten stehen in der <Link href="/cookies">Cookie-Richtlinie</Link>. Unbedingt erforderliche Zugriffe auf Ihr Gerät erfolgen auf Grundlage von § 25 Abs. 2 Nr. 2 TDDDG. Die weitere Datenverarbeitung beruht je nach Zweck auf Art. 6 Abs. 1 lit. b oder f DSGVO.</p>
-      <p>Google Maps und Instagram sind als externe Links eingebunden. Der jeweilige Anbieter verarbeitet Daten nach seinen eigenen Bestimmungen, wenn Sie den Link öffnen. Auf dieser Website setzen wir keine Analyse- oder Marketing-Cookies ein.</p>
+      <p>Externe Links, etwa zu Instagram, Google-Rezensionen und zur Routenplanung, öffnen die Website des jeweiligen Anbieters. Auf dieser Website setzen wir keine eigenen Analyse- oder Marketing-Cookies ein.</p>
     </section>
     <section>
-      <h2>7. Kontakt und Ihre Rechte</h2>
+      <h2>7. Eingebettete Karte von Google Maps</h2>
+      <p>Unter „Anfahrt“ können Sie den Standort unseres Geschäfts auf einer Karte von Google Maps anzeigen. Anbieter für Nutzer im Europäischen Wirtschaftsraum ist Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Wenn Sie Google Maps erlauben, stellt Ihr Browser eine Verbindung zu Google her. Dabei erhält Google unter anderem Ihre IP-Adresse, technische Browserdaten und die Herkunft der Anfrage. Google kann Cookies und ähnliche Technologien einsetzen und Daten auch außerhalb des Europäischen Wirtschaftsraums verarbeiten.</p>
+      <p>Für das Laden der Karte stützen wir uns auf Ihre Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO und für Zugriffe auf Ihr Gerät auf § 25 Abs. 1 TDDDG. Sie können Ihre Einwilligung jederzeit mit Wirkung für die Zukunft unter „Cookie-Einstellungen“ widerrufen, indem Sie „Nur nötige“ oder „Ablehnen“ wählen. Die Adresse und der externe Routenlink bleiben verfügbar.</p>
+      <p>Weitere Informationen finden Sie in der <a href="https://policies.google.com/privacy?hl=de">Datenschutzerklärung von Google</a> und bei den <a href="https://policies.google.com/privacy/frameworks?hl=de">Informationen von Google zu Datenübermittlungen</a>.</p>
+      <CookieSettingsButton className="btn btn-line" />
+    </section>
+    <section>
+      <h2>8. Kontakt und Ihre Rechte</h2>
       <p>Wenn Sie uns per Telefon oder E-Mail kontaktieren, verwenden wir Ihre Angaben zur Bearbeitung der Nachricht. Soweit die Anfrage einen Vertrag betrifft, gilt Art. 6 Abs. 1 lit. b DSGVO. In anderen Fällen stützen wir uns auf unser berechtigtes Interesse, Anfragen zu beantworten (Art. 6 Abs. 1 lit. f DSGVO). Wir bewahren die Kommunikation bis zur Klärung auf, soweit Ansprüche oder gesetzliche Pflichten keine längere Aufbewahrung erfordern.</p>
       <p>Sie können im Rahmen der gesetzlichen Voraussetzungen Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen (Art. 15–20 DSGVO). Gegen eine auf Art. 6 Abs. 1 lit. f DSGVO gestützte Verarbeitung können Sie aus Gründen Ihrer besonderen Situation Widerspruch einlegen (Art. 21 DSGVO). Schreiben Sie dazu an <a href={'mailto:' + businessEmail}>{businessEmail}</a>.</p>
       <p>Nach Art. 77 DSGVO können Sie sich bei einer Datenschutzaufsichtsbehörde beschweren, zum Beispiel bei der <a href="https://www.ldi.nrw.de/kontakt/ihre-beschwerde">Landesbeauftragten für Datenschutz und Informationsfreiheit Nordrhein-Westfalen</a>.</p>

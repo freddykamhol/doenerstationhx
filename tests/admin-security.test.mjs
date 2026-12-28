@@ -905,6 +905,7 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     const ready = mobile.waitForResponse((response) => response.url().endsWith('/api/public/config') && response.ok());
     await mobile.goto(base);
     await ready;
+    await mobile.getByRole('button', { name: 'Nur nötige', exact: true }).tap();
     const product = (await getDB()).products.find((item) => item.name === 'Fixture-Warenkorb');
     await mobile.locator('#tiles [data-c=klassik]').tap();
     await mobile.getByRole('button', { name: 'Fixture-Warenkorb wählen' }).tap();
@@ -937,6 +938,7 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     const deliveryConfig = delivery.waitForResponse((response) => response.url().endsWith('/api/public/config') && response.ok());
     await delivery.goto(base);
     await deliveryConfig;
+    await delivery.getByRole('button', { name: 'Ablehnen', exact: true }).click();
     await delivery.locator('#tiles [data-c=klassik]').click();
     await delivery.getByRole('button', { name: 'Fixture-Warenkorb wählen' }).click();
     await delivery.locator('#sheetPanel [data-m=Lieferung]').click();
@@ -998,7 +1000,36 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     await delivery.getByRole('heading', { name: 'Abgeschlossen' }).waitFor();
 
     const { page: desktop } = await isolate({ width: 1440, height: 900 });
+    let mapRequests = 0;
+    await desktop.route(/^https:\/\/www\.google\.com\/maps\?/, (route) => {
+      mapRequests++;
+      return route.fulfill({ contentType: 'text/html', body: '<p>Lokale Karten-Attrappe</p>' });
+    });
     await desktop.goto(base);
+    const cookieBanner = desktop.getByRole('region', { name: 'Cookie-Einstellungen' });
+    const embeddedMap = desktop.locator('#anfahrt iframe');
+    await cookieBanner.waitFor();
+    assert.equal(await embeddedMap.count(), 0);
+    assert.equal(mapRequests, 0);
+    await cookieBanner.getByRole('button', { name: 'Ablehnen', exact: true }).click();
+    await desktop.reload();
+    await desktop.locator('#anfahrt').getByText('Standort auf der Karte ansehen').waitFor();
+    assert.equal(await cookieBanner.count(), 0);
+    assert.equal(mapRequests, 0);
+    await desktop.goto(base + '/cookies');
+    await desktop.getByRole('button', { name: 'Entscheidung bearbeiten' }).click();
+    await cookieBanner.getByText('Aktuelle Auswahl: Ablehnen', { exact: true }).waitFor();
+    await cookieBanner.getByRole('button', { name: 'Alle erlauben', exact: true }).click();
+    await desktop.goto(base);
+    await desktop.locator('#anfahrt').scrollIntoViewIfNeeded();
+    await embeddedMap.contentFrame().getByText('Lokale Karten-Attrappe').waitFor();
+    assert.equal(mapRequests, 1);
+    await desktop.locator('footer').getByRole('button', { name: 'Cookie-Einstellungen' }).click();
+    await cookieBanner.getByRole('button', { name: 'Nur nötige', exact: true }).click();
+    await embeddedMap.waitFor({ state: 'detached' });
+    await desktop.reload();
+    assert.equal(await embeddedMap.count(), 0);
+    assert.equal(mapRequests, 1);
     const categories = desktop.locator('#tiles');
     await categories.locator('.tile.feat').waitFor();
     for (const [width, columns] of [[1440, 5], [820, 3], [390, 2]]) {

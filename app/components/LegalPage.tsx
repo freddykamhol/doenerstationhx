@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import SiteFooter from './SiteFooter';
+import { CookieConsentProvider } from './CookieConsent';
 import styles from './PublicOrderPage.module.css';
 import { PHONE, TEL } from '@/lib/data';
 
@@ -22,7 +23,7 @@ export default function LegalPage({ title, path, children }: {
   path: '/impressum' | '/datenschutz' | '/cookies';
   children: ReactNode;
 }) {
-  return <>
+  return <CookieConsentProvider>
     <main className={styles.main}>
       <Link href="/" className={styles.home}>← Zur Startseite</Link>
       <article className={styles.panel}>
@@ -31,5 +32,5 @@ export default function LegalPage({ title, path, children }: {
       </article>
     </main>
     <SiteFooter currentPage={path} />
-  </>;
+  </CookieConsentProvider>;
 }

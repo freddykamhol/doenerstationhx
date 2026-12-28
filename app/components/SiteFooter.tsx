@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { PHONE, TEL } from '@/lib/data';
+import { CookieBanner, CookieSettingsButton } from './CookieConsent';
 import { formatWeekHours, publicHoursSchedule, type PublicHoursConfig, type WeekHours } from '@/lib/admin/hours';
 import styles from './SiteFooter.module.css';
 
@@ -33,7 +34,7 @@ export default function SiteFooter({ currentPage, config }: FooterProps) {
   const shop = config === undefined ? fetchedConfig : config;
   const { notices, overrides } = publicHoursSchedule(shop);
 
-  return (
+  return <>
     <footer id={footerId} className={styles.footer}>
       <div className={styles.container}>
         <div className={styles.columns}>
@@ -104,10 +105,12 @@ export default function SiteFooter({ currentPage, config }: FooterProps) {
             <Link href="/impressum" aria-current={currentPage === '/impressum' ? 'page' : undefined}>Impressum</Link>
             <Link href="/datenschutz" aria-current={currentPage === '/datenschutz' ? 'page' : undefined}>Datenschutz</Link>
             <Link href="/cookies" aria-current={currentPage === '/cookies' ? 'page' : undefined}>Cookies</Link>
+            <CookieSettingsButton className={styles.cookieSettings} />
           </nav>
           <p className={styles.credit}>Powered by <strong>KA Technologies</strong></p>
         </div>
       </div>
     </footer>
-  );
+    <CookieBanner />
+  </>;
 }

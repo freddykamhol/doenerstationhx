@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DeliveryLoading } from './components/HeroScene';
 import SiteFooter from './components/SiteFooter';
+import { CookieConsentProvider, GoogleMapEmbed } from './components/CookieConsent';
 import { DEFAULT_HOURS, formatWeekHours, isOpenAt, parseBerlinSlot, publicHoursSchedule } from '@/lib/admin/hours';
 import { publicCatalog } from '@/lib/public-catalog';
 import { splitOrderCode } from '@/lib/order-code';
@@ -1292,7 +1293,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
   const cartHTMLContent = cartHTML();
 
   return (
-    <>
+    <CookieConsentProvider>
       <div className="testbar" id="testbar" hidden={!testOn()}>Testmodus: Zeiten und Startdatum sind aufgehoben. Testbestellungen werden lokal simuliert.</div>
       <header>
         <div className="wrap hd-row">
@@ -1502,13 +1503,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
             </div>
             <p className="info-lead" data-motion="reveal">Wir sitzen direkt am Kaufland in Höxter. Komm vorbei und hole dir deinen Döner frisch – oder lass ihn dir liefern.</p>
             <div className="map-frame" data-motion="reveal">
-              <iframe
-                title="Karte: Döner Station, Brenkhäuser Straße 14, 37671 Höxter"
-                src="https://www.google.com/maps?q=Brenkh%C3%A4user%20Stra%C3%9Fe%2014%2C%2037671%20H%C3%B6xter&output=embed"
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                allowFullScreen
-              />
+              <GoogleMapEmbed />
             </div>
             <div className="map-actions" data-motion="reveal">
               <address className="map-address">
@@ -1559,6 +1554,6 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
         <div className="panel" role="dialog" aria-modal="true" aria-labelledby="cartTitle" id="cartPanel" ref={cartRef} dangerouslySetInnerHTML={{ __html: cartHTMLContent }} />
       </div>
       <div className="toast" id="toast" role="status" hidden />
-    </>
+    </CookieConsentProvider>
   );
 }
