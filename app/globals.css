@@ -620,7 +620,7 @@ small.miss{display:block}
 .empty{color:var(--muted);padding:24px 0;text-align:center}
 .field{display:grid;gap:5px;margin-top:12px}
 .field label,.field .lab{font-size:.8rem;color:var(--muted)}
-input[type=text],input[type=tel],textarea,select{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:var(--radius-sm);color:var(--fg);padding:11px 12px;font:inherit;min-height:var(--touch)}
+input[type=text],input[type=tel],input[type=email],textarea,select{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:var(--radius-sm);color:var(--fg);padding:11px 12px;font:inherit;min-height:var(--touch)}
 input:focus,textarea:focus,select:focus{border-color:var(--gold);outline:none}
 input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--gold-hi);outline-offset:2px}
 input[aria-invalid="true"],textarea[aria-invalid="true"],select[aria-invalid="true"]{border-color:var(--err)}
@@ -629,6 +629,15 @@ textarea{resize:vertical;min-height:64px}
 .frow2{display:grid;grid-template-columns:1fr 2fr;gap:10px}
 @media (max-width:560px){.frow,.frow2{grid-template-columns:1fr}}
 .ferr{color:var(--err);font-size:.86rem;margin-top:6px;font-weight:600}
+.checkout-email{gap:9px;padding:13px;border:1px solid var(--line2);border-radius:var(--radius-sm);background:var(--ink2)}
+.checkout-email-heading{display:flex;align-items:center;gap:9px}
+.checkout-email-heading label{font-size:.9rem;font-weight:700;color:var(--fg)}
+.checkout-email-icon{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:rgba(226,170,60,.13);color:var(--gold-hi)}
+.checkout-email-icon svg{width:17px;height:17px}
+.checkout-email-optional{margin-left:auto;font-size:.74rem;color:var(--muted)}
+.checkout-email small{display:block;color:var(--muted);font-size:.8rem;line-height:1.45}
+.checkout-email .ferr{margin:0}
+.checkout-email-notice{margin:12px 0;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--radius-sm);background:var(--ink2);color:var(--gold-hi);font-size:.875rem;line-height:1.5}
 .vh{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .counter{color:var(--faint);font-size:.74rem;margin-top:4px;display:block}
 .err{color:var(--err);font-size:.9rem;margin-top:12px}

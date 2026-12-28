@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   catch { return new Response(null, { status: 400 }); }
 
   if (event.type !== 'payment_intent.succeeded' && event.type !== 'payment_intent.payment_failed' &&
-      event.type !== 'charge.refunded') return new Response(null, { status: 200 });
+      event.type !== 'payment_intent.canceled' && event.type !== 'charge.refunded') return new Response(null, { status: 200 });
   const entity = event.data.object;
   const orderId = entity.metadata?.order_id;
   if (entity.metadata?.checkout !== 'doenerstation' || !orderId) return new Response(null, { status: 200 });
@@ -55,6 +55,15 @@ export async function POST(req: Request) {
     const ts = nowISO();
     if (event.type === 'payment_intent.payment_failed') {
       appendLog(db, 'stripe', 'order.payment_failed', 'order:' + order.code, 'Zahlung fehlgeschlagen');
+      return { status: 200 };
+    }
+    if (event.type === 'payment_intent.canceled') {
+      if (intent.status !== 'canceled') return { status: 400 };
+      order.status = 'zahlung_abgebrochen';
+      order.history.push({ ts, by: 'Stripe', from: 'zahlung_ausstehend', to: 'zahlung_abgebrochen' });
+      order.updatedAt = ts;
+      order.version++;
+      appendLog(db, 'stripe', 'order.payment_canceled', 'order:' + order.code, 'Zahlung abgebrochen');
       return { status: 200 };
     }
     if (intent.status !== 'succeeded') return { status: 200 };

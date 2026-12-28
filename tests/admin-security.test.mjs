@@ -718,6 +718,16 @@ test('Stripe gibt nur den zugeordneten und bezahlten Checkout frei und verarbeit
   assert.deepEqual((await (await expectStatus('/api/orders/' + failed.order.id + '/payment-status', 200, {
     method: 'POST', body: { checkoutKey: failedKey },
   })).json()), { status: 'neu', paymentStatus: 'bezahlt' });
+  const canceledKey = 'd'.repeat(32);
+  const canceledBody = { ...orderBody, checkoutKey: canceledKey };
+  const canceled = await (await submit(canceledBody, 201)).json();
+  const canceledIntent = [...stripeSessions.values()].find((entry) => entry.metadata?.order_id === canceled.order.id);
+  await sendEvent('payment_intent.canceled', { ...canceledIntent, status: 'canceled' }, true, 200);
+  await sendEvent('payment_intent.canceled', { ...canceledIntent, status: 'canceled' }, true, 200);
+  assert.deepEqual((await (await expectStatus('/api/orders/' + canceled.order.id + '/payment-status', 200, {
+    method: 'POST', body: { checkoutKey: canceledKey },
+  })).json()), { status: 'zahlung_abgebrochen', paymentStatus: 'offen' });
+  assert.equal((await (await submit(canceledBody, 409)).json()).restartCheckout, true);
 
 });
 
@@ -788,10 +798,11 @@ test('Verifizierte Adresse, lokaler SMTP-Fehler, persistenter Versand und Neusta
   await configure({ smtp: settings, allowPrivateHosts: true });
   const product = (await getDB()).products.find((item) => item.name === 'Fixture-Warenkorb');
   const body = { mode: 'Abholung', name: 'Mail-Testname', email: 'buyer@example.invalid', phone: '01234945612',
-    pay: 'Bar', items: [{ pid: product.id, qty: 1 }] };
-  await expectStatus('/api/orders/confirm-email', 403, { method: 'POST', session: demo, body: { email: body.email } });
+    pay: 'Bar', checkoutKey: randomBytes(16).toString('hex'), items: [{ pid: product.id, qty: 1 }] };
+  const emailRequest = { email: body.email, checkoutKey: body.checkoutKey };
+  await expectStatus('/api/orders/confirm-email', 403, { method: 'POST', session: demo, body: emailRequest });
   await expectStatus('/api/orders', 422, { method: 'POST', body, headers: { Cookie: 'ds_email=buyer%40example.invalid' } });
-  await expectStatus('/api/orders/confirm-email', 202, { method: 'POST', body: { email: body.email } });
+  await expectStatus('/api/orders/confirm-email', 202, { method: 'POST', body: emailRequest });
   await until(() => Promise.resolve(smtpData), (messages) => messages.some((mail) => mail.includes('/email-bestaetigen#')));
   const content = smtpData.find((mail) => mail.includes('/email-bestaetigen#')).replace(/=\n/g, '');
   const token = content.match(/email-bestaetigen#([a-f0-9]{64})/)[1];
@@ -799,6 +810,9 @@ test('Verifizierte Adresse, lokaler SMTP-Fehler, persistenter Versand und Neusta
   assert.match(verification.headers.get('set-cookie'), /HttpOnly/i);
   const cookie = verification.headers.get('set-cookie').split(';')[0];
   await expectStatus('/api/orders/confirm-email', 404, { method: 'POST', body: { token } });
+  await expectStatus('/api/orders', 422, {
+    method: 'POST', body: { ...body, checkoutKey: randomBytes(16).toString('hex') }, headers: { Cookie: cookie },
+  });
   smtpReject = true;
   const order = (await (await expectStatus('/api/orders', 201, { method: 'POST', body, headers: { Cookie: cookie } })).json()).order;
   const mailId = order.id + '-1-received';
@@ -822,6 +836,27 @@ test('Verifizierte Adresse, lokaler SMTP-Fehler, persistenter Versand und Neusta
   assert(!overview.includes(body.email));
   assert(!overview.includes(order.trackingToken));
   await expectStatus('/api/admin/mail', 409, { method: 'POST', session: admin, body: { id: mailId } });
+  const followup = { ...body, phone: '01234945613', checkoutKey: randomBytes(16).toString('hex') };
+  const submit = (body) => request('/api/orders', { method: 'POST', body, headers: { Cookie: cookie } });
+  assert.equal((await submit(followup)).status, 422);
+  const move = (id, version, status, paymentStatus) => expectStatus('/api/orders/' + id, 200, {
+    session: staff, method: 'PATCH', body: { version, status, paymentStatus },
+  });
+  await move(order.id, 1, 'in_bearbeitung');
+  await move(order.id, 2, 'bereit');
+  await move(order.id, 3, undefined, 'bezahlt');
+  assert.equal((await submit(followup)).status, 422);
+  await move(order.id, 4, 'abgeschlossen');
+
+  const delivery = { ...followup, mode: 'Lieferung', ort: 'Boffzen', street: 'Teststraße', hnr: '10', plz: '37691',
+    items: [{ pid: product.id, qty: 6 }] };
+  const race = await Promise.all([submit(delivery), submit({ ...delivery, checkoutKey: randomBytes(16).toString('hex') })]);
+  assert.deepEqual(race.map((response) => response.status).sort(), [201, 422]);
+  const { order: second } = await race.find((response) => response.status === 201).json();
+  await move(second.id, 1, 'storniert');
+  const retry = await submit({ ...followup, checkoutKey: randomBytes(16).toString('hex') });
+  assert.equal(retry.status, 422);
+  assert.equal((await retry.json()).verifyEmail, true);
   await configure({ smtp: { enabled: false } });
 });
 
@@ -852,6 +887,9 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     await mobile.locator('#barBottom [data-act=open-cart]').tap();
     try { await mobile.locator('#cartPanel [data-s="2"]').tap(); }
     catch (error) { throw new Error(JSON.stringify({ errors, panel: await mobile.locator('#cartPanel').textContent() }), { cause: error }); }
+    const emailField = mobile.getByRole('textbox', { name: 'E-Mail-Adresse' });
+    assert((await emailField.boundingBox())?.height >= 44);
+    assert.equal(await emailField.getAttribute('aria-describedby'), 'cEmailHint');
     await mobile.locator('#cName').fill('Browser Testabholung');
     await mobile.locator('#cPhone').fill('01234444441');
     await mobile.locator('#toStep3').tap();
@@ -865,6 +903,10 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     await mobile.getByRole('heading', { name: 'Eingegangen' }).waitFor();
     assert(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
+    const configureMail = (enabled) => expectStatus('/api/admin/settings', 200, {
+      method: 'PUT', session: webmaster, body: { smtp: { enabled } },
+    });
+    await configureMail(true);
     const { page: delivery } = await isolate({ width: 1440, height: 900 });
     const deliveryConfig = delivery.waitForResponse((response) => response.url().endsWith('/api/public/config') && response.ok());
     await delivery.goto(base);
@@ -882,7 +924,20 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     await delivery.locator('#cPlz').fill('37691');
     await delivery.locator('#cName').fill('Browser Testlieferung');
     await delivery.locator('#cPhone').fill('01234444442');
+    const browserEmail = 'browser-buyer@example.invalid';
+    await delivery.getByRole('textbox', { name: 'E-Mail-Adresse' }).fill(browserEmail);
     await delivery.locator('#toStep3').click();
+    const requestedMail = smtpData.length;
+    await delivery.getByRole('button', { name: 'Zahlungspflichtig bestellen' }).click();
+    await delivery.getByRole('status').filter({ hasText: 'Bestätigungslink angefordert' }).waitFor();
+    const findConfirmMail = (messages) => messages.slice(requestedMail)
+      .find((message) => message.includes(browserEmail) && message.includes('/email-bestaetigen#'));
+    const messages = await until(() => Promise.resolve(smtpData), findConfirmMail);
+    const token = findConfirmMail(messages).replace(/=\n/g, '').match(/email-bestaetigen#([a-f0-9]{64})/)[1];
+    await delivery.goto(base + '/email-bestaetigen#' + token);
+    await delivery.getByRole('button', { name: 'E-Mail-Adresse bestätigen' }).click();
+    await delivery.getByRole('link', { name: 'Zurück zur Bestellung' }).click();
+    await delivery.getByText(browserEmail, { exact: false }).waitFor();
     const deliveryPlaced = delivery.waitForResponse((response) => response.url().endsWith('/api/orders') && response.request().method() === 'POST');
     await delivery.getByRole('button', { name: 'Zahlungspflichtig bestellen' }).click();
     const deliveryResult = await deliveryPlaced;
@@ -890,6 +945,7 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
     assert.equal((await deliveryResult.json()).order.total, 6448);
     await delivery.getByRole('link', { name: 'Aktuellen Status ansehen' }).click();
     await delivery.getByRole('heading', { name: 'Eingegangen' }).waitFor();
+    await configureMail(false);
 
     const { page: tablet } = await isolate({ width: 820, height: 1180 }, true);
     await tablet.goto(base + '/admin');

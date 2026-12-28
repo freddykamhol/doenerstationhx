@@ -35,7 +35,7 @@ export async function proxy(req: NextRequest) {
   if (isProd) res.headers.set('Strict-Transport-Security', 'max-age=31536000');
   const scriptSrc = isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'";
   res.headers.set('Content-Security-Policy',
-    `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://www.google.com https://maps.google.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
+    `default-src 'self'; script-src ${scriptSrc} https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.stripe.com; media-src 'self'; font-src 'self'; connect-src 'self' https://api.stripe.com https://checkout.stripe.com https://m.stripe.com; frame-src https://www.google.com https://maps.google.com https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
   return res;
 }
 

@@ -1,5 +1,5 @@
 export class InvalidRequest extends Error {
-  constructor(public status = 400) { super('Ungültige Anfrage'); }
+  constructor(public status = 400, message = 'Ungültige Anfrage') { super(message); }
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,7 +50,7 @@ export function invalidRequest(error: unknown) {
   if (status === 403) {
     return Response.json({ error: 'Diese Anfrage wurde für die aktuelle Website-Adresse blockiert.' }, { status });
   }
-  return Response.json({ error: 'Ungültige Anfrage' }, { status });
+  return Response.json({ error: error instanceof InvalidRequest ? error.message : 'Ungültige Anfrage' }, { status });
 }
 
 export function configuredAdminOrigin(): string | null | undefined {

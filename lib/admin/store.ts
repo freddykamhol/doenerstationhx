@@ -70,7 +70,10 @@ export interface Settings {
   requestEnabled: boolean;
   allowPrivateHosts: boolean;
 }
-export interface EmailToken { email: string; tokenHash: string; expiresAt: string; verified?: boolean }
+export interface EmailToken {
+  email: string; tokenHash: string; expiresAt: string; verified?: boolean;
+  checkoutKeyHash?: string; lastOrderId?: string;
+}
 
 export interface MailJob {
   id: string;

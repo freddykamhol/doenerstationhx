@@ -7,11 +7,12 @@ import { getSessionUser, canSeeOrder, isDemo } from '@/lib/admin/auth';
 import { appendLog } from '@/lib/admin/log';
 import { notifyTelegram, queueNewOrder } from '@/lib/admin/notify';
 import { isMailbox } from '@/lib/admin/integrations';
-import { verifiedEmail } from '@/lib/admin/email-verification';
+import { emailProofHash, emailProofInDB, emailProofMaxAge } from '@/lib/admin/email-verification';
 import { randomToken, sha256 } from '@/lib/admin/crypto';
 import { consumeLimit } from '@/lib/admin/rate-limit';
 import { PLZOF } from '@/lib/data';
 import { paymentIntent, stripeCheckout } from '@/lib/admin/stripe';
+import { canVerifyEmail } from '@/lib/admin/mail-queue';
 import { ORDER_STATUSES, allocateOrderCode, isArchived, prioritizeOrders, summarizeOrder, toOrderCard } from '@/lib/admin/order-workflow';
 
 export async function GET(req: Request) {
@@ -110,10 +111,16 @@ export async function POST(req: Request) {
   const keyHash = sha256(checkoutKey);
   const deliveryFields = mode === 'Lieferung' ? [body.ort, body.street, body.hnr, body.plz].map((value) => typeof value === 'string' ? value.trim() : '') : [];
   const intent = sha256(JSON.stringify([mode, pay, when, customer, deliveryFields, body.request === true, body.expectedTotal, requestedItems]));
-  const respond = (order: OrderRec, status = 200) => NextResponse.json({ order: {
-    id: order.id, code: order.code, status: order.status, total: order.total, mode: order.mode, trackingToken: order.trackingToken,
-  } }, { status });
-  const emailProof = email ? await verifiedEmail() : null;
+  const respond = (order: OrderRec, status = 200) => {
+    if (order.status === 'storniert' || order.status === 'zahlung_abgebrochen') return restartCheckout();
+    return NextResponse.json({ order: {
+      id: order.id, code: order.code, status: order.status, total: order.total, mode: order.mode, trackingToken: order.trackingToken,
+    } }, { status });
+  };
+  const proofHash = email ? await emailProofHash() : null;
+  const askForConfirmation = () => NextResponse.json({
+    error: 'Bitte bestätige deine E-Mail-Adresse für diese Bestellung.', verifyEmail: true,
+  }, { status: 422 });
   const db = await loadDB();
   const known = db.orders.find((order) => order.submission?.keyHash === keyHash || order.checkout?.keyHash === keyHash);
   if (known?.submission && known.submission.fingerprint !== intent) {
@@ -127,8 +134,11 @@ export async function POST(req: Request) {
   if (!orderTime || (when && (orderTime.getTime() < now.getTime() + 55 * 60_000 || orderTime.getTime() > now.getTime() + 45 * 86400_000))) {
     return invalid('Ungültiger Bestellzeitpunkt');
   }
-  if (email && db.settings.smtp.enabled && emailProof !== email) {
-    return NextResponse.json({ error: 'Bitte bestätige zuerst deine E-Mail-Adresse oder bestelle ohne E-Mail.', verifyEmail: true }, { status: 422 });
+  if (canVerifyEmail(db) && !email) {
+    return invalid('Bitte gib deine E-Mail-Adresse an.');
+  }
+  if (email && db.settings.smtp.enabled && emailProofInDB(db, proofHash, keyHash)?.email !== email) {
+    return askForConfirmation();
   }
   if (pay === 'Online' && (!checkout || body.request === true)) return invalid('Online-Zahlung ist für diese Bestellung nicht verfügbar.');
   if (!db.settings.onlineOrders || !db.settings.acceptingOrders) {
@@ -198,7 +208,10 @@ export async function POST(req: Request) {
   const saved = await mutate((current) => {
     const existing = current.orders.find((entry) => entry.submission?.keyHash === keyHash || entry.checkout?.keyHash === keyHash);
     if (existing) return { order: existing, created: false };
-    if (checkoutInputs(current) !== validatedInputs) return { changed: true } as const;
+    if (checkoutInputs(current) !== validatedInputs || canVerifyEmail(current) !== canVerifyEmail(db)) return { changed: true } as const;
+    const proof = emailProofInDB(current, proofHash, keyHash);
+    const confirmed = !!email && proof?.email === email;
+    if (email && current.settings.smtp.enabled && !confirmed) return { needsConfirmation: true } as const;
     const ts = nowISO();
     const code = allocateOrderCode(current, false, new Date(ts));
     if (!code) return null;
@@ -206,11 +219,15 @@ export async function POST(req: Request) {
       id: newId('o_'), code, mode, status: checkout ? 'zahlung_ausstehend' : 'neu', version: 1,
       createdAt: ts, updatedAt: ts, promisedAt: null, promisedMinutes: null, request, test: false,
       customer, address, items, subtotal, fee, deposit, total, pay, paymentStatus: 'offen', when,
-      emailConfirmed: !!email && email === emailProof, submission: { keyHash, fingerprint: intent }, trackingToken: randomToken(),
+      emailConfirmed: confirmed, submission: { keyHash, fingerprint: intent }, trackingToken: randomToken(),
       ...(checkout ? { checkout: { keyHash, fingerprint, live: checkout.live } } : {}),
       history: [{ ts, by: 'Kunde', from: '', to: checkout ? 'zahlung_ausstehend' : 'neu' }],
     };
     current.orders.push(order);
+    if (confirmed && proof) {
+      if (!proof.lastOrderId) proof.expiresAt = new Date(Date.now() + emailProofMaxAge * 1000).toISOString();
+      proof.lastOrderId = order.id;
+    }
     appendLog(current, 'kunde', 'order.created', 'order:' + order.code, request ? 'Lieferanfrage' :
       checkout ? 'Zahlung ausstehend' : 'Bestellung erfasst');
     if (!checkout) queueNewOrder(current, order);
@@ -218,6 +235,7 @@ export async function POST(req: Request) {
   });
   if (!saved) return NextResponse.json({ error: 'Das Tageslimit für Online-Bestellungen ist erreicht.' }, { status: 409 });
   if ('changed' in saved) return NextResponse.json({ error: 'Der Betrieb oder Warenkorb wurde aktualisiert. Bitte prüfe die Bestellung erneut.' }, { status: 409 });
+  if ('needsConfirmation' in saved) return askForConfirmation();
   const { order, created } = saved;
   if (order.submission && order.submission.fingerprint !== intent) {
     return NextResponse.json({ error: 'Die Bestellanfrage passt nicht zum ursprünglichen Warenkorb.' }, { status: 409 });
@@ -229,7 +247,16 @@ export async function POST(req: Request) {
   return openOnlinePayment(checkout, order, fingerprint);
 }
 
+function restartCheckout() {
+  return NextResponse.json({
+    error: 'Der vorige Bestellvorgang ist beendet. Sende die Bestellung erneut.',
+    restartCheckout: true,
+  }, { status: 409 });
+}
+
 async function openOnlinePayment(checkout: NonNullable<ReturnType<typeof stripeCheckout>>, order: OrderRec, fingerprint: string) {
+  if (order.checkout?.fingerprint === fingerprint && order.checkout.live === checkout.live &&
+      (order.status === 'zahlung_abgebrochen' || order.status === 'storniert')) return restartCheckout();
   if (order.checkout?.fingerprint !== fingerprint || order.checkout.live !== checkout.live ||
       order.status !== 'zahlung_ausstehend' || Date.now() >= Date.parse(order.createdAt) + 20 * 60_000) {
     return NextResponse.json({ error: 'Dieser Zahlungsvorgang kann nicht erneut geöffnet werden. Prüfe den Zahlungsstatus oder kontaktiere uns.' }, { status: 409 });

@@ -135,9 +135,19 @@ export async function PUT(req: Request) {
         const pass = str(patch.pass, '', 1024);
         const enabled = bool(patch.enabled, old.enabled);
         const secure = bool(patch.secure, old.secure);
-        if (!validPort(port) || (host && !validHost(host)) || (from && !isMailbox(from)) || (orderEmail && !isMailbox(orderEmail)) ||
-            (enabled && (!targetConfigured('smtp', host, port) || !user || !isMailbox(from || user) || !orderEmail || (!pass && !old.pass))) ||
-            (!pass && old.pass && (host !== old.host.toLowerCase() || port !== old.port || user !== old.user))) throw new InvalidRequest();
+        if (!validPort(port)) throw new InvalidRequest(400, 'SMTP-Port ist ungültig.');
+        if (host && !validHost(host)) throw new InvalidRequest(400, 'SMTP-Host muss ein DNS-Name sein (z. B. smtp.example.de).');
+        if (from && !isMailbox(from)) throw new InvalidRequest(400, 'Absender ist keine gültige E-Mail-Adresse.');
+        if (orderEmail && !isMailbox(orderEmail)) throw new InvalidRequest(400, 'Bestell-Empfänger ist keine gültige E-Mail-Adresse.');
+        if (enabled && !targetConfigured('smtp', host, port)) {
+          throw new InvalidRequest(400, 'ADMIN_SMTP_TARGETS enthält ' + host + ':' + port + ' nicht. Bitte in der Serverumgebung eintragen und neu starten.');
+        }
+        if (enabled && (!user || !isMailbox(from || user) || !orderEmail || (!pass && !old.pass))) {
+          throw new InvalidRequest(400, 'Für SMTP aktiv: Benutzername, Absender und Passwort angeben.');
+        }
+        if (!pass && old.pass && (host !== old.host.toLowerCase() || port !== old.port || user !== old.user)) {
+          throw new InvalidRequest(400, 'Passwort neu eingeben, wenn Host, Port oder Benutzer geändert werden.');
+        }
         st.smtp = { enabled, host, port, secure, user, from, orderEmail, pass: pass ? encryptSecret(pass) : old.pass };
       }
       if (body.mariadb !== undefined) {
@@ -163,28 +173,28 @@ export async function PUT(req: Request) {
         const publishable = str(body.stripe.publishableKey, '', 256).replace(/\s+/g, '');
         const enabled = bool(body.stripe.enabled, old.enabled);
         if (secret && !/^(?:sk|rk)_(test|live)_[A-Za-z0-9]{16,}$/.test(secret)) {
-          return NextResponse.json({ error: 'Secret Key muss mit sk_… oder rk_… beginnen (mind. 16 Zeichen danach).' }, { status: 400 });
+          throw new InvalidRequest(400, 'Secret Key muss mit sk_… oder rk_… beginnen (mind. 16 Zeichen danach).');
         }
         if (publishable && !/^pk_(test|live)_[A-Za-z0-9]{16,}$/.test(publishable)) {
-          return NextResponse.json({ error: 'Publishable Key muss mit pk_… beginnen (mind. 16 Zeichen danach).' }, { status: 400 });
+          throw new InvalidRequest(400, 'Publishable Key muss mit pk_… beginnen (mind. 16 Zeichen danach).');
         }
         if (enabled) {
           const key = secret || (old.secretKey ? decryptSecret(old.secretKey) : '');
           const pk = publishable || old.publishableKey || '';
           if (process.env.STRIPE_MODE !== 'test' && process.env.STRIPE_MODE !== 'live') {
-            return NextResponse.json({ error: 'STRIPE_MODE fehlt in der Serverumgebung (test oder live).' }, { status: 400 });
+            throw new InvalidRequest(400, 'STRIPE_MODE fehlt in der Serverumgebung (test oder live).');
           }
           if (!checkoutOrigin()) {
-            return NextResponse.json({ error: 'ADMIN_ORIGIN fehlt oder ist ungültig (z. B. https://doenerstation-hoexter.de).' }, { status: 400 });
+            throw new InvalidRequest(400, 'ADMIN_ORIGIN fehlt oder ist ungültig (z. B. https://doenerstation-hoexter.de).');
           }
           if (!webhookSecret()) {
-            return NextResponse.json({ error: 'STRIPE_WEBHOOK_SECRET fehlt oder ist ungültig (whsec_…).' }, { status: 400 });
+            throw new InvalidRequest(400, 'STRIPE_WEBHOOK_SECRET fehlt oder ist ungültig (whsec_…).');
           }
           if (!new RegExp('^(?:sk|rk)_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(key)) {
-            return NextResponse.json({ error: 'Secret Key passt nicht zu STRIPE_MODE=' + process.env.STRIPE_MODE + ' (z. B. rk_test_… oder sk_test_…).' }, { status: 400 });
+            throw new InvalidRequest(400, 'Secret Key passt nicht zu STRIPE_MODE=' + process.env.STRIPE_MODE + ' (z. B. rk_test_… oder sk_test_…).');
           }
           if (!new RegExp('^pk_' + process.env.STRIPE_MODE + '_[A-Za-z0-9]{16,}$').test(pk)) {
-            return NextResponse.json({ error: 'Publishable Key passt nicht zu STRIPE_MODE=' + process.env.STRIPE_MODE + ' (z. B. pk_test_…).' }, { status: 400 });
+            throw new InvalidRequest(400, 'Publishable Key passt nicht zu STRIPE_MODE=' + process.env.STRIPE_MODE + ' (z. B. pk_test_…).');
           }
         }
         st.stripe = { enabled, secretKey: secret ? encryptSecret(secret) : old.secretKey, publishableKey: publishable || old.publishableKey || '' };

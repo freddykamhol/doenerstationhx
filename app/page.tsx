@@ -124,7 +124,7 @@ export default function Home() {
       ACT: null as string | null, cur: null as any, pend: null as any, step: 1, busy: false,
       modeEdit: false, backY: null as number | null, lastStatus: null as any, stTimer: null as any,
       minimumAttempt: null as number | null, acceptedRequest: null as string | null,
-      KM: null as number | null, ADDRWARN: '', ORIGIN: null as any, visN: 0, checkout: null as any, checkoutIntent: null as any, stripePay: null as any, stripeEls: null as any,
+      KM: null as number | null, ADDRWARN: '', ORIGIN: null as any, visN: 0, checkout: null as any, checkoutIntent: null as any, emailNotice: '', stripePay: null as any, stripeEls: null as any,
     };
   }
   const { ST } = S.current;
@@ -618,7 +618,8 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     if (!errs.when && ST.when && !slotValid(ST.when, ST.mode)) errs.when = 'Die gewählte Uhrzeit ist nicht mehr möglich. Bitte wähle eine neue Uhrzeit.';
     if (!errs.when && timingNow() === 'vor' && !ST.when) errs.when = asapOk() ? 'Bitte wähle Tag und Uhrzeit für deine Vorbestellung.' : 'Sofort bestellen ist gerade nicht möglich. Bitte wähle Tag und Uhrzeit für deine Vorbestellung.';
     if (!errs.name && ST.name.trim().length < 2) errs.name = 'Bitte gib deinen Namen an.';
-    if (S.current.SHOP?.email_enabled && ST.email.trim() && !errs.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ST.email.trim())) errs.email = 'Bitte gib eine gültige E-Mail-Adresse an.';
+    if (S.current.SHOP?.email_enabled && !ST.email.trim()) errs.email = 'Bitte gib deine E-Mail-Adresse an.';
+    else if (ST.email.trim() && !errs.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ST.email.trim())) errs.email = 'Bitte gib eine gültige E-Mail-Adresse an.';
     if (!errs.phone && ST.phone.replace(/\D/g, '').length < 6) errs.phone = 'Bitte gib eine Telefonnummer für Rückfragen an.';
     S.current.fErrs = errs;
     if (!Object.keys(errs).length) { showErr(''); return true; }
@@ -632,7 +633,25 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     });
     return false;
   }
+  function showEmailNotice(message: string) {
+    S.current.emailNotice = message;
+    const notice = $('#checkoutEmailNotice');
+    if (notice) { notice.hidden = !message; notice.textContent = message; }
+  }
+
   function showErr(m: string) { const e = $('#err'); if (e) { e.hidden = !m; e.textContent = m || ''; } }
+  function checkoutEmailHTML() {
+    const required = !!S.current.SHOP?.email_enabled;
+    const error = S.current.fErrs?.email;
+    return '<div class="field checkout-email">' +
+      '<div class="checkout-email-heading"><span class="checkout-email-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span>' +
+      '<label for="cEmail">E-Mail-Adresse</label>' + (required ? '' : '<span class="checkout-email-optional">Optional</span>') + '</div>' +
+      '<input type="email" id="cEmail" data-bind="email" autocomplete="email" maxlength="254" placeholder="name@beispiel.de"' +
+      (required ? ' required' : '') + (error ? ' aria-invalid="true"' : '') +
+      ' aria-describedby="cEmailHint' + (error ? ' ferr-email' : '') + '" value="' + esc(ST.email) + '">' +
+      (error ? '<p class="ferr" id="ferr-email" role="alert">' + esc(error) + '</p>' : '') +
+      '<small id="cEmailHint">' + (required ? 'Hierhin schicken wir den Bestellstatus und bei Bedarf einen Bestätigungslink.' : 'Für Rückfragen zu deiner Bestellung.') + '</small></div>';
+  }
   function cartHTML() {
     const step = S.current.step;
     const title = step === 5 ? 'Deine Bestellung' : (step === 4 ? (ST.pay === 'Online' && S.current.stripePay ? 'Karte zahlen' : (onlineOn() ? 'Danke für deine Bestellung' : 'Bestellung abschließen')) : 'Deine Bestellung');
@@ -671,7 +690,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       h += '<h3 class="grp-h">Wann?</h3>' + whenHTML();
       if (S.current.fErrs && S.current.fErrs.when) h += '<p class="ferr" id="ferr-when" role="alert">' + esc(S.current.fErrs.when) + '</p>';
       h += '<h3 class="grp-h">Deine Daten</h3>' + '<div class="field"><label for="cName">Name</label><input type="text" id="cName" data-bind="name" autocomplete="name" inputmode="text" maxlength="80" placeholder="Vor- und Nachname" enterKeyHint="next"' + (S.current.fErrs && S.current.fErrs.name ? ' aria-invalid="true" aria-describedby="ferr-name"' : '') + ' value="' + esc(ST.name) + '">' + (S.current.fErrs && S.current.fErrs.name ? '<p class="ferr" id="ferr-name" role="alert">' + esc(S.current.fErrs.name) + '</p>' : '') + '</div>' +
-        (S.current.SHOP?.email_enabled ? '<div class="field"><label for="cEmail">E-Mail-Adresse (optional für Benachrichtigungen)</label><input type="email" id="cEmail" data-bind="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="name@beispiel.de" enterKeyHint="next"' + (S.current.fErrs && S.current.fErrs.email ? ' aria-invalid="true" aria-describedby="ferr-email"' : '') + ' value="' + esc(ST.email) + '">' + (S.current.fErrs && S.current.fErrs.email ? '<p class="ferr" id="ferr-email" role="alert">' + esc(S.current.fErrs.email) + '</p>' : '') + '<small class="counter">Wir senden dir eine Bestätigung – bitte bestätige sie, damit die Bestellung abgeschlossen werden kann.</small></div>' : '') +
+        checkoutEmailHTML() +
         '<div class="field"><label for="cPhone">Telefonnummer für Rückfragen</label><input type="tel" id="cPhone" data-bind="phone" autocomplete="tel" inputmode="tel" maxlength="40" placeholder="05271 / 123456" enterKeyHint="next"' + (S.current.fErrs && S.current.fErrs.phone ? ' aria-invalid="true" aria-describedby="ferr-phone"' : '') + ' value="' + esc(ST.phone) + '">' + (S.current.fErrs && S.current.fErrs.phone ? '<p class="ferr" id="ferr-phone" role="alert">' + esc(S.current.fErrs.phone) + '</p>' : '') + '</div>' +
         '<div class="field"><label for="cNote">Hinweis (optional)</label><textarea id="cNote" data-bind="note" rows="3" maxlength="500" enterKeyHint="done">' + esc(ST.note) + '</textarea><small class="counter" id="cNoteCount">' + (ST.note ? ST.note.length : 0) + ' / 500 Zeichen</small></div>' +
         '<h3 class="grp-h">Zahlung</h3>' + ('<div class="field"><span class="lab">Wie möchtest du bezahlen?</span><div class="opts">' + (ST.mode === 'Lieferung' ? ['Bar'] : ['Bar', 'EC-Karte']).concat(stripeOn() && !isReq() ? ['Online'] : []).map((p: string) => {
@@ -685,13 +704,15 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       h += '<ul class="lines">' + S.current.cart.map((i: any, idx: number) => lineHTML(i, idx, false)).join('') + '</ul>';
       h += '<div class="box"><h3>' + esc(ST.mode) + '</h3><p>' + (ST.mode === 'Lieferung' ? '<b>' + esc(ST.street + ' ' + ST.hnr) + '</b><br>' + esc(ST.plz + ' ' + ST.ort) + (z ? ' · Zone ' + z.id : '') + (S.current.KM != null ? '<br>Entfernung (Straße): ' + S.current.KM.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' km' : '') : 'Döner Station am Kaufland, Brenkhäuser Straße 14, 37671 Höxter') + '</p>' +
         (ST.mode === 'Lieferung' && S.current.ADDRWARN ? '<p class="miss" style="margin-top:6px">' + esc(S.current.ADDRWARN) + '</p>' : '') +
-        '<p style="margin-top:6px">' + esc(ST.name) + ' · ' + esc(ST.phone) + '<br>' + (ST.when ? '<b>Vorbestellung: ' + esc(slotLabel(ST.when)) + '</b> · wird von uns bestätigt' : 'Sofort bestellen · wir sagen dir die Zeit') + '<br>Zahlung: ' + (ST.pay === 'Online' ? 'Online mit Karte über Stripe' : (ST.mode === 'Lieferung' ? 'Barzahlung bei Lieferung' : esc(ST.pay) + ' bei Abholung')) + (ST.note ? '<br>Hinweis: ' + esc(ST.note) : '') + '</p></div>';
+        '<p style="margin-top:6px">' + esc(ST.name) + ' · ' + esc(ST.phone) + '<br>' + (ST.email.trim() ? esc(ST.email.trim()) + '<br>' : '') + (ST.when ? '<b>Vorbestellung: ' + esc(slotLabel(ST.when)) + '</b> · wird von uns bestätigt' : 'Sofort bestellen · wir sagen dir die Zeit') + '<br>Zahlung: ' + (ST.pay === 'Online' ? 'Online mit Karte über Stripe' : (ST.mode === 'Lieferung' ? 'Barzahlung bei Lieferung' : esc(ST.pay) + ' bei Abholung')) + (ST.note ? '<br>Hinweis: ' + esc(ST.note) : '') + '</p></div>';
       h += '<div class="box"><h3>Allergene &amp; Zusatzstoffe</h3><p>Die Kennzeichnung steht bei jeder Position. Erklärung der Codes unter „Allergene“ auf der Seite.</p></div>';
       h += sumHTML();
       const ok = orderOpen(), rq = isReq();
       if (rq && z) h += '<div class="req-hint"><span class="req-tag">Unverbindliche Lieferanfrage</span><p>Wir prüfen am Telefon, ob deine Lieferung in unsere Route passt. Die Liefergebühr beträgt ' + eur(z.fee) + '.</p></div>';
       if (!ok.ok) h += '<p class="err">' + esc(ok.msg) + '</p>';
       h += '<p class="err" id="err" role="alert" hidden></p>';
+      h += '<p class="checkout-email-notice" id="checkoutEmailNotice" role="status"' +
+        (S.current.emailNotice ? '' : ' hidden') + '>' + esc(S.current.emailNotice) + '</p>';
       if (onlineOn() && rq) {
         h += '<div class="actions"><button class="btn btn-gold" type="button" data-act="submit" id="submitBtn"' + (ok.ok ? '' : ' disabled') + '>Lieferung unverbindlich anfragen</button><button class="btn btn-ghost" type="button" data-act="step" data-s="2">Zurück</button></div>';
         h += '<p class="note">Wir prüfen die Lieferanfrage. Bei Annahme bezahlst du bar bei Lieferung.</p>';
@@ -764,7 +785,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       const label = checkout.paymentStatus === 'erstattet' ? 'Stripe hat die Zahlung als erstattet gemeldet.'
         : checkout.paymentStatus === 'teilweise_erstattet' ? 'Stripe hat eine Teilerstattung gemeldet.'
         : checkout.paymentStatus === 'bezahlt' ? 'Zahlung eingegangen.'
-        : checkout.status === 'zahlung_abgebrochen' ? 'Die Zahlungsseite ist abgelaufen.'
+        : checkout.status === 'zahlung_abgebrochen' ? 'Die Zahlung wurde abgebrochen.'
         : 'Die Zahlung ist noch nicht bestätigt.';
       h += '<div class="box"><h3>Online-Zahlung</h3><p>' + esc(label) + '</p>' +
         '<div class="actions"><button class="btn btn-line" type="button" data-act="payment-status">Zahlungsstatus prüfen</button>' +
@@ -785,6 +806,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     toastTimer.current = setTimeout(() => { t.hidden = true; }, 2200);
   }
   function closeAll() {
+    S.current.emailNotice = '';
     S.current.pend = null; S.current.showMode = false;
     S.current.sheetOpen = false; S.current.cartOpen = false; S.current.cur = null;
     document.documentElement.style.overflow = ''; refresh();
@@ -804,6 +826,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     }
     if (to === 3 && from === 2 && !validate2()) return;
     if (to === 4 && !orderOpen().ok) return;
+    if (from === 3 && to !== 3) S.current.emailNotice = '';
     S.current.minimumAttempt = null;
     S.current.step = to;
     refresh();
@@ -847,7 +870,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       }
       try {
         sessionStorage.setItem('ds3-checkout', JSON.stringify(checkout));
-        if (data.status !== 'zahlung_ausstehend') {
+        if (data.status !== 'zahlung_ausstehend' && S.current.checkoutIntent?.key === checkout.key) {
           S.current.checkoutIntent = null;
           sessionStorage.removeItem('ds3-checkout-intent');
         }
@@ -858,25 +881,34 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     }
   }
 
-  async function mountStripeElements() {
+  async function mountStripeElements(): Promise<boolean> {
     const pay = S.current.stripePay;
     const mount = document.getElementById('stripe-payment-element');
-    if (!pay || !mount) return;
+    if (!pay || !mount) return false;
+    if (S.current.stripeEls?.mount === mount) return true;
+    if (S.current.stripeEls) {
+      S.current.stripeEls.elements.getElement('payment')?.destroy();
+      S.current.stripeEls = null;
+    }
     try {
       const { loadStripe } = await import('@stripe/stripe-js');
       const stripe = await loadStripe(pay.publishableKey);
-      if (!stripe || !document.getElementById('stripe-payment-element')) return;
+      if (!stripe || !document.getElementById('stripe-payment-element')) {
+        showErr('Zahlungsformular konnte nicht geladen werden. Bitte erneut versuchen.');
+        return false;
+      }
       const elements = stripe.elements({ clientSecret: pay.clientSecret, appearance: { theme: 'stripe' } });
       const paymentElement = elements.create('payment');
       paymentElement.mount('#stripe-payment-element');
-      S.current.stripeEls = { stripe, elements };
-    } catch { showErr('Zahlungsformular konnte nicht geladen werden. Bitte erneut versuchen.'); }
+      S.current.stripeEls = { stripe, elements, mount };
+      return true;
+    } catch { showErr('Zahlungsformular konnte nicht geladen werden. Bitte erneut versuchen.'); return false; }
   }
 
   async function payStripe() {
     const pay = S.current.stripePay;
     if (!pay) return;
-    if (!S.current.stripeEls) await mountStripeElements();
+    if (!S.current.stripeEls && !(await mountStripeElements())) return;
     const els = S.current.stripeEls;
     if (!els) { showErr('Zahlungsformular noch nicht bereit.'); return; }
     const btn = $('#payStripeBtn'); if (btn) btn.disabled = true;
@@ -902,16 +934,12 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       return;
     }
 
-    const pending = S.current.checkout;
-    if (pending?.status === 'zahlung_ausstehend') {
-      openCart(5);
-      void checkPayment(true);
-      return;
-    }
     S.current.busy = true;
+    showErr('');
+    showEmailNotice('');
     const b = $('#submitBtn'); if (b) b.disabled = true;
     const p: any = {
-      mode: ST.mode, pay: ST.pay, when: ST.when || '', name: ST.name.trim(), phone: ST.phone.trim(), email: S.current.SHOP?.email_enabled ? ST.email.trim() : '', note: ST.note.trim(),
+      mode: ST.mode, pay: ST.pay, when: ST.when || '', name: ST.name.trim(), phone: ST.phone.trim(), email: ST.email.trim(), note: ST.note.trim(),
       items: S.current.cart.map((i: any) => ({ pid: i.pid, qty: i.qty, sel: i.sel, ...(i.note && { note: i.note }) })),
       request: isReq(),
     };
@@ -935,12 +963,27 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       const d = await response.json().catch(() => ({}));
       if (response.status === 422 && d.verifyEmail) {
         const verification = await fetch('/api/orders/confirm-email', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: p.email }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: p.email, checkoutKey: key }),
         });
-        if (!verification.ok) throw new Error('Die E-Mail-Bestätigung ist gerade nicht verfügbar. Du kannst im vorherigen Schritt ohne E-Mail bestellen.');
-        try { sessionStorage.setItem('ds3-draft', JSON.stringify({ st: { ...ST }, at: Date.now() })); } catch {}
-        showErr('Bestätigungslink angefordert. Öffne die E-Mail in diesem Browser, bestätige deine Adresse und sende die Bestellung anschließend ab.');
+        if (!verification.ok) {
+          const message = await verification.json().catch(() => ({}));
+          throw new Error(message.error || 'Der Bestätigungslink konnte gerade nicht angefordert werden.');
+        }
+        try {
+          sessionStorage.setItem('ds3-draft', JSON.stringify({ st: { ...ST }, requestKey: S.current.acceptedRequest, at: Date.now() }));
+        } catch {}
+        showEmailNotice('Bestätigungslink angefordert. Öffne ihn in diesem Browser und sende die Bestellung anschließend hier ab.');
         return;
+      }
+      if (response.status === 409 && d.restartCheckout) {
+        S.current.checkoutIntent = null;
+        S.current.stripeEls?.elements.getElement('payment')?.destroy();
+        S.current.stripeEls = null;
+        S.current.stripePay = null;
+        try {
+          sessionStorage.removeItem('ds3-checkout-intent');
+          sessionStorage.removeItem('ds3-stripe');
+        } catch {}
       }
       if (!response.ok) throw new Error(d.error || 'Bestellung konnte nicht gesendet werden.');
       S.current.LAST = { code: d.order.code, cart: S.current.cart, test: false, at: Date.now(), trackingToken: d.order.trackingToken };
@@ -948,7 +991,12 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       if (p.pay === 'Online') {
         if (!d.clientSecret || !d.publishableKey) throw new Error('Zahlung konnte nicht vorbereitet werden.');
         S.current.stripePay = { orderId: d.order.id, key: p.checkoutKey, clientSecret: d.clientSecret, publishableKey: d.publishableKey, code: d.order.code, total: d.order.total, mode: d.order.mode, trackingToken: d.order.trackingToken };
-        try { sessionStorage.setItem('ds3-stripe', JSON.stringify(S.current.stripePay)); } catch {}
+        S.current.checkout = { ...d.order, key: p.checkoutKey, at: Date.now() };
+        try {
+          sessionStorage.setItem('ds3-stripe', JSON.stringify(S.current.stripePay));
+          sessionStorage.setItem('ds3-checkout', JSON.stringify(S.current.checkout));
+          sessionStorage.removeItem('ds3-draft');
+        } catch {}
         S.current.step = 4; refresh();
         requestAnimationFrame(() => { void mountStripeElements(); });
         return;
@@ -993,6 +1041,10 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
           clean.searchParams.delete('email');
           history.replaceState(null, '', clean);
           openCart(3);
+          if (draft.requestKey) {
+            S.current.acceptedRequest = draft.requestKey;
+            refresh();
+          }
           toast('E-Mail bestätigt. Du kannst jetzt bestellen.');
         }).catch(() => {});
       }

@@ -8,7 +8,7 @@ export default function Page() {
   return <LegalPage title="Cookie-Richtlinie" path="/cookies">
     <section>
       <h2>Notwendige Cookies</h2>
-      <p>Bei E-Mail-Bestätigung speichert <code>__Host-ds_email_verified</code> einen zufälligen Sitzungsnachweis für zwei Stunden. Die E-Mail-Adresse wird auf dem Server zugeordnet. In der Betriebsverwaltung hält <code>__Host-ds_admin</code> die Anmeldung höchstens zwölf Stunden aufrecht. Bei der Abmeldung wird die Sitzung beendet.</p>
+      <p>Bei E-Mail-Bestätigung speichert <code>__Host-ds_email_verified</code> einen zufälligen Nachweis für bis zu 30 Tage. Der Server ordnet ihn der E-Mail-Adresse zu und prüft, ob er für die aktuelle Bestellung gültig ist. In der Betriebsverwaltung hält <code>__Host-ds_admin</code> die Anmeldung höchstens zwölf Stunden aufrecht. Bei der Abmeldung wird die Sitzung beendet.</p>
     </section>
     <section>
       <h2>Speicherung im Browser</h2>
