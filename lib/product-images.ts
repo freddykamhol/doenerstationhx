@@ -1,0 +1,16 @@
+export const PRODUCT_IMAGES: Record<string, string> = {
+  istanbul: 'img/sig-istanbul.webp', bruessel: 'img/sig-bruessel.webp', amsterdam: 'img/sig-amsterdam.webp',
+  london: 'img/sig-london.webp', athen: 'img/sig-athen.webp', chicago: 'img/sig-chicago.webp',
+  stockholm: 'img/sig-stockholm.webp', manhattan: 'img/sig-manhattan.webp', kebab: 'img/p-kebab.webp',
+  duerum: 'img/p-duerum.webp', cigkoefte: 'img/p-cigkoefte.webp', veggie: 'img/p-veggie.webp',
+  falafel: 'img/p-falafel.webp', crunch: 'img/p-crunch.webp', 'milano-wrap': 'img/p-milano-wrap.webp',
+  'american-bowl': 'img/p-american-bowl.webp', 'oriental-bowl': 'img/p-oriental-bowl.webp',
+  'milano-bowl': 'img/p-milano-bowl.webp', 'casablanca-bowl': 'img/p-casablanca-bowl.webp',
+  lahmacun: 'img/p-lahmacun.webp', 'lahmacun-huhn': 'img/p-lahmacun-huhn.webp',
+  'crispy-burger': 'img/p-crispy-burger.webp', 'kebab-burger': 'img/p-kebab-burger.webp',
+  'falafel-burger': 'img/p-falafel-burger.webp', 'nugget-burger': 'img/p-nugget-burger.webp',
+  teller: 'img/p-teller.webp', 'falafel-box': 'img/p-falafel-box.webp', 'kebab-box': 'img/p-kebab-box.webp',
+  calzone: 'img/p-calzone.webp', 'calzone-gross': 'img/p-calzone.webp', wings: 'img/p-wings.webp',
+  nuggets: 'img/p-nuggets.webp', pommes: 'img/p-pommes.webp', wedges: 'img/p-wedges.webp',
+  'cc-nuggets': 'img/p-cc-nuggets.webp',
+};
