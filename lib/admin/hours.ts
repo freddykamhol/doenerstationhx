@@ -5,6 +5,19 @@ export type DayHours = { open: string; close: string } | null; // null = geschlo
 export type WeekHours = Record<number, DayHours>; // 0=So … 6=Sa
 export type SpecialHours = Record<string, DayHours>;
 export interface Vacation { from: string; to: string; note?: string }
+export interface PublicHoursConfig {
+  hours?: Record<Mode, WeekHours>;
+  specialHours?: Record<Mode, SpecialHours>;
+  vacations?: Vacation[];
+  now?: string;
+}
+
+interface HoursNotice {
+  date: string;
+  title: string;
+  detail: string;
+  note?: string;
+}
 
 export const DEFAULT_HOURS: Record<Mode, WeekHours> = {
   pickup: { 0: null, 1: { open: '11:30', close: '21:00' }, 2: { open: '11:30', close: '21:00' }, 3: { open: '11:30', close: '21:00' }, 4: { open: '11:30', close: '21:00' }, 5: { open: '11:30', close: '21:00' }, 6: { open: '11:30', close: '21:00' } },
@@ -73,6 +86,52 @@ function calendarHours(hours: WeekHours, special: SpecialHours, day: Date, vacat
 
 export function isVacationDate(dateStr: string, vacations: Vacation[] = []): boolean {
   return vacations.some((v) => dateStr >= v.from && dateStr <= v.to);
+}
+
+const serviceNames: Record<Mode, string> = { pickup: 'Abholung', delivery: 'Lieferung' };
+const modes = ['pickup', 'delivery'] as const;
+const noticeDate = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
+});
+
+function displayDate(date: string) {
+  return noticeDate.format(new Date(date + 'T00:00:00Z'));
+}
+
+function displayDay(hours: DayHours) {
+  return hours ? hours.open + '–' + hours.close + ' Uhr' : 'geschlossen';
+}
+
+export function publicHoursSchedule(config?: PublicHoursConfig | null) {
+  const { dateStr: today } = berlinParts(config?.now ? new Date(config.now) : new Date());
+  const upcoming = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86_400_000).toISOString().slice(0, 10);
+  const vacations = (config?.vacations ?? []).filter(({ to }) => to >= today);
+  const vacationToday = isVacationDate(today, vacations);
+  const special = config?.specialHours;
+  const specialDates = [...new Set(modes.flatMap((mode) => Object.keys(special?.[mode] ?? {})))].filter((date) => date >= today);
+  const overrides: Partial<Record<Mode, string>> = {};
+  for (const mode of modes) {
+    const hours = special?.[mode]?.[today];
+    if (hours !== undefined || vacationToday) overrides[mode] = 'Heute ' + displayDay(hours ?? null);
+  }
+  const specialNotices = specialDates.map((date): HoursNotice => {
+    const services = modes.flatMap((mode) => {
+      const hours = special?.[mode]?.[date];
+      return hours === undefined ? [] : [serviceNames[mode] + ' ' + displayDay(hours)];
+    });
+    const title = modes.some((mode) => special?.[mode]?.[date]) ? 'Sonderöffnungszeiten' : 'Abweichende Öffnungszeiten';
+    return { date, title, detail: displayDate(date) + ' · ' + services.join(' · ') };
+  });
+  const vacationNotices = vacations.map(({ from, to, note }): HoursNotice => {
+    const range = from === to ? displayDate(from) : displayDate(from) + ' bis ' + displayDate(to);
+    const hasOpening = specialDates.some((date) => date >= from && date <= to &&
+      modes.some((mode) => special?.[mode]?.[date]));
+    return { date: from, title: 'Betriebsurlaub', detail: range + (hasOpening ? ' · Sonderöffnungen beachten' : ' · geschlossen'), note };
+  });
+  const notices = [...vacationNotices, ...specialNotices].sort((a, b) => a.date.localeCompare(b.date));
+  const openingToday = vacationToday && specialNotices.find(({ date, title }) => date === today && title === 'Sonderöffnungszeiten');
+  const hero = openingToday || notices.find(({ date }) => date <= upcoming);
+  return { notices, overrides, hero };
 }
 
 export function validateVacations(value: unknown): value is Vacation[] {

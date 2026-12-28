@@ -1017,8 +1017,24 @@ test('Browser-Checkout auf Mobilgeräten und Bestellabfertigung auf dem Tablet',
       assert(cards[columns].top > cards[0].top);
     }
     await desktop.setViewportSize({ width: 1440, height: 900 });
+    const berlinDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+    const today = berlinDate.format(new Date());
+    const holidayOpening = berlinDate.format(new Date(Date.now() + 2 * 86_400_000));
+    const vacationEnd = berlinDate.format(new Date(Date.now() + 3 * 86_400_000));
+    await expectStatus('/api/admin/settings', 200, {
+      method: 'PUT', session: webmaster, body: {
+        vacations: [{ from: today, to: vacationEnd, note: 'Wir machen eine kurze Pause.' }],
+        specialHours: { pickup: { [holidayOpening]: { open: '14:00', close: '17:00' } }, delivery: {} },
+      },
+    });
+    await desktop.reload();
+    await desktop.locator('.hero-hours-notice').getByText('Betriebsurlaub', { exact: true }).waitFor();
+    await desktop.locator('#oeffnungszeiten').getByText(/Abholung 14:00–17:00 Uhr/).waitFor();
+    await desktop.locator('#oeffnungszeiten').getByText('Wir machen eine kurze Pause.').waitFor();
+    assert.equal(await desktop.locator('footer').getByText('Heute geschlossen', { exact: true }).count(), 2);
     await desktop.goto(base + '/impressum');
     await desktop.getByRole('heading', { name: 'Impressum', level: 1 }).waitFor();
+    await desktop.locator('footer').getByText('Betriebsurlaub', { exact: true }).waitFor();
     await desktop.getByRole('navigation', { name: 'Rechtliches' }).getByRole('link', { name: 'Datenschutz' }).click();
     await desktop.getByRole('heading', { name: 'Datenschutzerklärung', level: 1 }).waitFor();
     await desktop.getByRole('navigation', { name: 'Rechtliches' }).getByRole('link', { name: 'Cookies' }).click();

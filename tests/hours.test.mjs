@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../lib/admin/hours.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } });
-const { parseBerlinSlot, isOpenAt, nextClosing, nextOpening, validateVacations } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+const { parseBerlinSlot, isOpenAt, nextClosing, nextOpening, publicHoursSchedule, validateVacations } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 
 test('Europe/Berlin löst Sommerzeitlücke und doppelte Winterzeit eindeutig auf', () => {
   assert.equal(parseBerlinSlot('2026-03-29 02:00'), null);
@@ -52,4 +52,26 @@ test('validateVacations prüft Datumsreihenfolge, Überlappung und Hinweis', () 
   assert.equal(validateVacations([{ from: '2026-12-24', to: '2026-12-26' }, { from: '2026-12-25', to: '2026-12-27' }]), false);
   assert.equal(validateVacations([{ from: '2026-12-24', to: '2026-12-26', note: 'x'.repeat(121) }]), false);
   assert.equal(validateVacations('2026-12-24'), false);
+});
+
+test('Öffnungszeiten zeigen aktuellen Urlaub und berücksichtigen eine Sonderöffnung pro Bestellart', () => {
+  const config = {
+    now: '2026-12-27T23:15:00Z',
+    vacations: [{ from: '2026-12-24', to: '2026-12-26' }, { from: '2026-12-28', to: '2026-12-30' }],
+    specialHours: {
+      pickup: { '2026-12-28': { open: '14:00', close: '17:00' }, '2027-01-20': null },
+      delivery: { '2026-12-27': null, '2026-12-29': { open: '17:00', close: '19:00' } },
+    },
+  };
+  const schedule = publicHoursSchedule(config);
+  assert.deepEqual(schedule.overrides, { pickup: 'Heute 14:00–17:00 Uhr', delivery: 'Heute geschlossen' });
+  assert.equal(schedule.hero.title, 'Sonderöffnungszeiten');
+  assert.match(schedule.hero.detail, /28\.12\.2026.*Abholung 14:00–17:00 Uhr/);
+  assert.match(schedule.notices[0].detail, /Sonderöffnungen beachten/);
+  assert.deepEqual(schedule.notices.map((notice) => notice.date), ['2026-12-28', '2026-12-28', '2026-12-29', '2027-01-20']);
+
+  const afterVacation = publicHoursSchedule({ ...config, now: '2026-12-31T12:00:00Z' });
+  assert.equal(afterVacation.hero, undefined);
+  assert.deepEqual(afterVacation.overrides, {});
+  assert.equal(afterVacation.notices.length, 1);
 });

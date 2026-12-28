@@ -4,33 +4,34 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { PHONE, TEL } from '@/lib/data';
+import { formatWeekHours, publicHoursSchedule, type PublicHoursConfig, type WeekHours } from '@/lib/admin/hours';
 import styles from './SiteFooter.module.css';
 
 type LegalPage = '/impressum' | '/datenschutz' | '/cookies';
-type WeekHours = Record<number, { open: string; close: string } | null>;
-
-function hoursGroups(hours: WeekHours | undefined): string[] {
-  if (!hours) return ['Öffnungszeiten werden geladen …'];
-  const order = [1, 2, 3, 4, 5, 6, 0];
-  const names = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-  const key = (v: { open: string; close: string } | null | undefined) => (v ? v.open + '–' + v.close : 'geschlossen');
-  const groups: { days: number[]; label: string }[] = [];
-  for (const d of order) {
-    const k = key(hours[d]);
-    const last = groups[groups.length - 1];
-    if (last && last.label === k) last.days.push(d);
-    else groups.push({ days: [d], label: k });
-  }
-  const dayLabel = (days: number[]) => (days.length === 1 ? names[days[0]] : names[days[0]] + '–' + names[days[days.length - 1]]);
-  return groups.map((g) => (g.label === 'geschlossen' ? dayLabel(g.days) + ' geschlossen' : dayLabel(g.days) + ' ' + g.label + ' Uhr'));
+interface FooterProps {
+  currentPage?: LegalPage;
+  config?: PublicHoursConfig | null;
 }
 
-export default function SiteFooter({ currentPage }: { currentPage?: LegalPage }) {
+function hoursGroups(hours: WeekHours | undefined) {
+  return hours ? formatWeekHours(hours).split(' · ') : ['Öffnungszeiten werden geladen …'];
+}
+
+export default function SiteFooter({ currentPage, config }: FooterProps) {
   const footerId = currentPage ? 'footer-' + currentPage.slice(1) : 'sec-recht';
-  const [hours, setHours] = useState<{ pickup?: WeekHours; delivery?: WeekHours } | null>(null);
+  const [fetchedConfig, setFetchedConfig] = useState<PublicHoursConfig | null>(null);
   useEffect(() => {
-    fetch('/api/public/config').then((r) => r.json()).then((c) => setHours(c.hours ?? null)).catch(() => {});
-  }, []);
+    if (config !== undefined) return;
+    const controller = new AbortController();
+    fetch('/api/public/config', { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((value) => { if (!controller.signal.aborted) setFetchedConfig(value); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [config]);
+
+  const shop = config === undefined ? fetchedConfig : config;
+  const { notices, overrides } = publicHoursSchedule(shop);
 
   return (
     <footer id={footerId} className={styles.footer}>
@@ -61,9 +62,13 @@ export default function SiteFooter({ currentPage }: { currentPage?: LegalPage })
           <section aria-labelledby={footerId + '-hours'}>
             <h2 id={footerId + '-hours'}>Öffnungszeiten</h2>
             <dl className={styles.hours}>
-              <div><dt>Abholung</dt><dd>{hoursGroups(hours?.pickup).map((g) => <span key={g} className={styles.hoursLine}>{g}</span>)}</dd></div>
-              <div><dt>Lieferung</dt><dd>{hoursGroups(hours?.delivery).map((g) => <span key={g} className={styles.hoursLine}>{g}</span>)}</dd></div>
+              <div><dt>Abholung</dt><dd>{(overrides.pickup ? [overrides.pickup] : hoursGroups(shop?.hours?.pickup)).map((g) => <span key={g} className={styles.hoursLine}>{g}</span>)}</dd></div>
+              <div><dt>Lieferung</dt><dd>{(overrides.delivery ? [overrides.delivery] : hoursGroups(shop?.hours?.delivery)).map((g) => <span key={g} className={styles.hoursLine}>{g}</span>)}</dd></div>
             </dl>
+            {notices.length > 0 && <Link className={styles.hoursNotice} href="/#oeffnungszeiten">
+              <strong>{notices[0].title}</strong>
+              <span>{notices[0].detail}</span>
+            </Link>}
           </section>
 
           <section aria-labelledby={footerId + '-contact'}>

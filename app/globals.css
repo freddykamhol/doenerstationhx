@@ -101,6 +101,11 @@ body>header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;backgrou
 .slogan{font-size:clamp(1.7rem,8vw,3rem);line-height:1.04;font-weight:900;letter-spacing:-.035em}
 .slogan em{display:block;color:var(--gold-hi);font-style:normal}
 .hero-lead{max-width:40ch;color:var(--muted);font-size:.875rem;line-height:1.4;text-wrap:pretty}
+.hero-hours-notice{display:grid;gap:3px;max-width:42ch;padding:10px 14px;border:1px solid var(--line2);border-inline-start:3px solid var(--gold);border-radius:8px;background:var(--ink2);text-align:left;text-decoration:none}
+.hero-hours-notice strong{color:var(--gold-hi);font-size:.85rem}
+.hero-hours-notice span{color:var(--fg);font-size:.8rem;line-height:1.45}
+.hero-hours-notice:hover{border-color:var(--gold)}
+.hero-hours-notice:hover strong{text-decoration:underline;text-underline-offset:.2em}
 .hero-pic{
   grid-area:photo;position:relative;display:grid;place-items:center;
   min-width:0;margin:0;
@@ -477,6 +482,12 @@ section{scroll-margin-top:calc(var(--hd) + var(--hd-sub) + 16px)}
 .ib{min-width:0}
 .info-card{background:var(--surface);border:1px solid var(--line2);border-radius:var(--radius-lg);padding:26px 24px;display:flex;flex-direction:column;gap:14px}
 .info-card h3{font-family:var(--head);font-size:1.05rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--fg);margin:0}
+#oeffnungszeiten{scroll-margin-top:var(--hd-sub)}
+.hours-notices{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.hours-notices li{display:grid;gap:3px;padding:10px 12px;border:1px solid var(--line2);border-radius:var(--radius-sm);background:var(--surface2);font-size:.85rem}
+.hours-notices strong{color:var(--gold-hi)}
+.hours-notices span{color:var(--fg);overflow-wrap:anywhere}
+.regular-hours-title{margin:0;color:var(--muted);font-size:.8rem;font-weight:700}
 .ib-icon{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--radius-full);background:rgba(226,170,60,.14);border:1px solid rgba(226,170,60,.45);color:var(--gold-hi)}
 .ib-icon svg{width:22px;height:22px}
 .ib-status{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.92rem}

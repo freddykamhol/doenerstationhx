@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DeliveryLoading } from './components/HeroScene';
 import SiteFooter from './components/SiteFooter';
-import { isOpenAt, parseBerlinSlot } from '@/lib/admin/hours';
+import { DEFAULT_HOURS, formatWeekHours, isOpenAt, parseBerlinSlot, publicHoursSchedule } from '@/lib/admin/hours';
 import { publicCatalog } from '@/lib/public-catalog';
 import { splitOrderCode } from '@/lib/order-code';
 import { PRODUCT_IMAGES as PIMG } from '../lib/product-images';
@@ -129,6 +129,7 @@ export default function Home() {
   }
   const { ST } = S.current;
   const SHOP = S.current.SHOP, SOLD = S.current.SOLD;
+  const schedule = publicHoursSchedule(SHOP);
 
 function slots(mode: string) {
   const now = Date.now();
@@ -196,29 +197,14 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
   function sections() { return S.current.catalog?.sections ?? []; }
   function categoryOrder() { return sections().map((section: any) => section.id); }
   function hoursGroups(mode: string): string[] {
-    const h = S.current.SHOP?.hours?.[mode === 'Lieferung' ? 'delivery' : 'pickup'];
-    if (!h) return [mode === 'Lieferung' ? 'Mo–Sa 17:00–21:00 Uhr' : 'Mo–Sa 11:30–21:00 Uhr'];
-    // Mo zuerst, dann Di…So; aufeinanderfolgende Tage mit gleichen Zeiten werden zu einem Bereich zusammengefasst.
-    const order = [1, 2, 3, 4, 5, 6, 0];
-    const names = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-    const key = (v: any) => (v ? v.open + '–' + v.close : 'geschlossen');
-    const groups: { days: number[]; label: string }[] = [];
-    for (const d of order) {
-      const v = h[d];
-      const k = key(v);
-      const last = groups[groups.length - 1];
-      if (last && last.label === k) last.days.push(d);
-      else groups.push({ days: [d], label: k });
-    }
-    const dayLabel = (days: number[]) => {
-      if (days.length === 1) return names[days[0]];
-      const first = names[days[0]], last = names[days[days.length - 1]];
-      return first + '–' + last;
-    };
-    return groups.map((g) => g.label === 'geschlossen' ? dayLabel(g.days) + ' geschlossen' : dayLabel(g.days) + ' ' + g.label + ' Uhr');
+    const key = mode === 'Lieferung' ? 'delivery' : 'pickup';
+    return formatWeekHours(S.current.SHOP?.hours?.[key] ?? DEFAULT_HOURS[key]).split(' · ');
   }
   function hoursShort(mode: string) {
     return hoursGroups(mode).join(' · ');
+  }
+  function todayHours(mode: string) {
+    return schedule.overrides[mode === 'Lieferung' ? 'delivery' : 'pickup'] ?? hoursShort(mode);
   }
   function onlineOn() {
     return testOn() || !!S.current.SHOP?.online_orders;
@@ -595,12 +581,20 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     if (!S.current.catalog || S.current.catalogError) return { ok: false, msg: 'Der Katalog ist gerade nicht erreichbar. Bitte versuche es erneut oder ruf uns an.' };
     if (!started()) return { ok: false, msg: 'Online-Bestellungen sind gerade nicht möglich. Ruf uns gern an: ' + PHONE + '.' };
     if (!accepting()) return { ok: false, msg: 'Wir nehmen gerade keine Online-Bestellungen an. Ruf uns gern an: ' + PHONE + '.' };
-    if (!ST.when && ST.mode === 'Abholung' && !openNow()) return { ok: false, msg: 'Wir haben gerade geschlossen. Online-Bestellungen sind ' + hoursShort('Abholung') + ' möglich.' };
+    if (!ST.when && ST.mode === 'Abholung' && !openNow()) {
+      const { pickup } = publicHoursSchedule(S.current.SHOP).overrides;
+      return { ok: false, msg: pickup ? 'Abholung: ' + pickup + '. Wähle einen verfügbaren Termin.' :
+        'Wir haben gerade geschlossen. Online-Bestellungen sind ' + hoursShort('Abholung') + ' möglich.' };
+    }
     if (ST.when && !slotValid(ST.when, ST.mode)) return { ok: false, msg: 'Die gewählte Uhrzeit ist nicht mehr möglich. Bitte wähle eine neue Uhrzeit.' };
     if (timingNow() === 'vor' && !ST.when) return { ok: false, msg: 'Bitte wähle Tag und Uhrzeit für deine Vorbestellung.' };
     if (ST.mode === 'Lieferung' && !zone()) return { ok: false, msg: 'Bitte wähle einen Ortsteil in unserem Liefergebiet.' };
     if (ST.mode === 'Lieferung' && missing() && !isReq()) return { ok: false, msg: minMsg() };
-    if (!ST.when && ST.mode === 'Lieferung' && !deliveryNow()) return { ok: false, msg: 'Lieferungen sind ' + hoursShort('Lieferung') + ' möglich. Wähle Abholung oder bestelle zu den Lieferzeiten.' };
+    if (!ST.when && ST.mode === 'Lieferung' && !deliveryNow()) {
+      const { delivery } = publicHoursSchedule(S.current.SHOP).overrides;
+      return { ok: false, msg: delivery ? 'Lieferung: ' + delivery + '. Wähle Abholung oder einen verfügbaren Liefertermin.' :
+        'Lieferungen sind ' + hoursShort('Lieferung') + ' möglich. Wähle Abholung oder bestelle zu den Lieferzeiten.' };
+    }
     if (ST.pay === 'Online' && (!stripeOn() || isReq())) return { ok: false, msg: 'Bitte wähle eine verfügbare Zahlungsart.' };
     const na = S.current.cart.filter((i: any) => !avail(productById(i.pid)))[0];
     if (na) return { ok: false, msg: (productById(na.pid)?.name ?? 'Ein Artikel') + ' ist gerade nicht verfügbar. Bitte entferne es aus dem Warenkorb.' };
@@ -675,10 +669,10 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       const dn = deliveryNow();
       if (isReq()) h += '<div class="req-hint" style="margin:0 0 14px"><span class="req-tag">Lieferanfrage</span><p>Gib deine Daten ein. Ob die Lieferung klappt, klären wir am Telefon.</p></div>';
       h += '<h3 class="grp-h">Bestellart</h3>';
-      if (ST.pick === ST.mode && !S.current.modeEdit) h += '<div class="field mode-sum"><span class="lab">Bestellart</span><div class="msum"><b>' + esc(ST.mode) + '</b>' + (ST.mode === 'Lieferung' ? '<span>' + (dn ? hoursShort('Lieferung') + ' · Bar' + (stripeOn() && !isReq() ? ' oder online mit Karte' : '') : 'gerade nicht möglich') + '</span>' : '<span>Am Kaufland · Bar oder EC-Karte' + (stripeOn() && !isReq() ? ' oder online mit Karte' : '') + '</span>') + '<button type="button" class="linkbtn" data-act="mode-edit">Ändern</button></div></div>';
+      if (ST.pick === ST.mode && !S.current.modeEdit) h += '<div class="field mode-sum"><span class="lab">Bestellart</span><div class="msum"><b>' + esc(ST.mode) + '</b>' + (ST.mode === 'Lieferung' ? '<span>' + (dn ? todayHours('Lieferung') + ' · Bar' + (stripeOn() && !isReq() ? ' oder online mit Karte' : '') : 'gerade nicht möglich') + '</span>' : '<span>Am Kaufland · Bar oder EC-Karte' + (stripeOn() && !isReq() ? ' oder online mit Karte' : '') + '</span>') + '<button type="button" class="linkbtn" data-act="mode-edit">Ändern</button></div></div>';
       else h += '<div class="field"><span class="lab">Abholung oder Lieferung</span><div class="opts">' +
         '<label class="opt"><input type="radio" name="cmode" value="Abholung"' + (ST.mode === 'Abholung' ? ' checked' : '') + '><span class="plain"><span>Abholung<small>Am Kaufland · Bar oder EC-Karte' + (stripeOn() && !isReq() ? ' oder online mit Karte' : '') + '</small></span></span></label>' +
-        '<label class="opt"><input type="radio" name="cmode" value="Lieferung"' + (ST.mode === 'Lieferung' ? ' checked' : '') + '><span class="plain"><span>Lieferung<small>' + (dn ? hoursShort('Lieferung') + ' · Bar' + (stripeOn() && !isReq() ? ' oder online mit Karte' : '') : hoursShort('Lieferung') + ' · gerade nicht möglich') + '</small></span></span></label></div></div>';
+        '<label class="opt"><input type="radio" name="cmode" value="Lieferung"' + (ST.mode === 'Lieferung' ? ' checked' : '') + '><span class="plain"><span>Lieferung<small>' + (dn ? todayHours('Lieferung') + ' · Bar' + (stripeOn() && !isReq() ? ' oder online mit Karte' : '') : todayHours('Lieferung') + ' · gerade nicht möglich') + '</small></span></span></label></div></div>';
       if (ST.mode === 'Lieferung') {
         h += '<h3 class="grp-h">Lieferadresse</h3>';
         let o = '<option value="">Bitte wählen</option>';
@@ -1337,6 +1331,10 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
               <p className="eyebrow hero-by">Döner Station · Höxter</p>
               <h1 className="wide slogan">Frisch vom Spieß.<em>Direkt zu dir.</em></h1>
               <p className="hero-lead">Döner im hausgemachten Brot · Lieferung oder Abholung am Kaufland</p>
+              {schedule.hero && <a className="hero-hours-notice" href="#oeffnungszeiten">
+                <strong>{schedule.hero.title}</strong>
+                <span>{schedule.hero.detail}</span>
+              </a>}
             </div>
             <figure className="hero-pic">
               <img
@@ -1397,7 +1395,10 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
                 <button className="btn btn-gold pick-go" type="button" id="gotoMenu" data-act="start-order" hidden={!heroOrderReady}>Jetzt bestellen <span aria-hidden="true">→</span></button>
                 <a className={'btn ' + (heroOrderReady ? 'btn-line' : 'btn-gold')} href="#kategorien">Speisekarte ansehen <span aria-hidden="true">↓</span></a>
               </div>
-              <p className="pick-st">{ST.pick === "Lieferung" ? <span>Lieferung {hoursShort("Lieferung")}</span> : ST.pick === "Abholung" ? <span>Abholung {hoursShort("Abholung")}</span> : <><span>Abholung {hoursShort("Abholung")}</span><span>Lieferung {hoursShort("Lieferung")}</span></>}</p>
+              <p className="pick-st">
+                {ST.pick !== 'Lieferung' && <span>Abholung · {todayHours('Abholung')}</span>}
+                {ST.pick !== 'Abholung' && <span>Lieferung · {todayHours('Lieferung')}</span>}
+              </p>
             </div>
             <a className="hero-reviews" id="googleReviews" href="https://www.google.com/maps/search/?api=1&amp;query=D%C3%B6ner%20Station%20Brenkh%C3%A4user%20Stra%C3%9Fe%2014%2037671%20H%C3%B6xter" target="_blank" rel="noopener noreferrer">
               <span className="hero-rating"><span aria-hidden="true">★</span> 4,8<span className="vh"> von 5 Sternen</span></span>
@@ -1438,10 +1439,20 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
             </div>
             <p className="info-lead" data-motion="reveal">Alles Wichtige auf einen Blick: wann wir da sind, wie du zahlst und wohin wir liefern.</p>
             <div className="info-grid" data-motion="reveal">
-              <div className="ib info-card">
+              <div id="oeffnungszeiten" className="ib info-card">
                 <span className="ib-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg></span>
                 <h3>Öffnungszeiten</h3>
                 <p className="ib-status"><span className={'dot ' + (openNow() ? 'on' : 'off')} aria-hidden="true" />{openNow() ? 'Gerade geöffnet' : 'Gerade geschlossen'}</p>
+                {schedule.notices.length > 0 && <>
+                  <ul className="hours-notices">
+                    {schedule.notices.map((notice) => <li key={notice.title + notice.date}>
+                      <strong>{notice.title}</strong>
+                      <span>{notice.detail}</span>
+                      {notice.note && notice.note !== notice.title && <span>{notice.note}</span>}
+                    </li>)}
+                  </ul>
+                  <h4 className="regular-hours-title">Reguläre Öffnungszeiten</h4>
+                </>}
                 <ul className="kv">
                   <li><span>Abholung</span><b>{hoursGroups('Abholung').map((g) => <span key={g} className="hours-line">{g}</span>)}</b></li>
                   <li><span>Lieferservice</span><b>{hoursGroups('Lieferung').map((g) => <span key={g} className="hours-line">{g}</span>)}</b></li>
@@ -1536,7 +1547,7 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
         </section>
       </main>
 
-      <SiteFooter />
+      <SiteFooter config={S.current.SHOP} />
 
       <div className="bar-bottom" id="barBottom" hidden={n === 0 || !started()}>
         <button className="btn btn-gold" type="button" data-act="open-cart"><span id="bbCount">{n} Artikel</span><span>Warenkorb · <span id="bbTotal">{eur(t)}</span></span></button>
