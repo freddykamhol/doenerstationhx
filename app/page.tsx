@@ -128,7 +128,7 @@ export default function Home() {
     };
   }
   const { ST } = S.current;
-  const SHOP = S.current.SHOP, SOLD = S.current.SOLD, LAST = S.current.LAST;
+  const SHOP = S.current.SHOP, SOLD = S.current.SOLD;
 
 function slots(mode: string) {
   const now = Date.now();
@@ -1145,7 +1145,6 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
       else if (a === 'mode-edit') { S.current.modeEdit = true; refresh(); }
       else if (a === 'open-product') openProduct(b.getAttribute('data-pid') || '');
       else if (a === 'open-cart') openCart(1);
-      else if (a === 'my-order') { openCart(5); }
       else if (a === 'close') closeAll();
       else if (a === 'sq-inc') { if (S.current.cur) { S.current.cur.qty = Math.min(S.current.cur.qty + 1, 20); refreshKeep('sheet'); } }
       else if (a === 'sq-dec') { if (S.current.cur) { S.current.cur.qty = Math.max(S.current.cur.qty - 1, 1); refreshKeep('sheet'); } }
@@ -1277,7 +1276,6 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const lastOrderCode = LAST ? splitOrderCode(LAST.code) : null;
   const heroOrderReady = Boolean(ST.pick && (ST.mode !== 'Lieferung' || (ST.ort && ST.ort !== '__andere')));
   const n = count(), t = subtotal();
   const sheetOpen = S.current.sheetOpen || !!S.current.cur || S.current.showMode;
@@ -1312,9 +1310,6 @@ function timingNow() { if (ST.timing !== 'vor' && !asapOk()) return 'vor'; retur
           </div>
           <a className="hd-logo" href="#start" aria-label="Döner Station, nach oben"><img src="img/logo.webp" alt="Döner Station" /></a>
           <div className="hd-act">
-            <button className="myorder" type="button" id="myOrder" data-act="my-order" hidden={!LAST}>
-              {lastOrderCode && <>Bestellung&nbsp;<span><small className="order-code-date">{lastOrderCode.prefix}</small>{lastOrderCode.number}</span></>}
-            </button>
             <a className="call" href="tel:+4952716949020" aria-label="Anrufen: 05271 / 6949020">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
               <span className="t">05271 / 6949020</span>

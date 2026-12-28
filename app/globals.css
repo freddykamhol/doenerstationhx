@@ -68,7 +68,6 @@ body>header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;backgrou
 .call svg,.cartbtn svg{width:17px;height:17px;flex:none}
 .cartbtn{padding:10px 16px;font-size:.78rem;min-height:var(--touch)}
 .cartbtn .n{background:var(--gold-ink);color:var(--gold-hi);border-radius:999px;min-width:22px;height:22px;display:grid;place-items:center;font-size:.74rem;padding:0 6px;font-family:var(--sans);letter-spacing:0}
-.myorder{border:1px solid var(--ok);color:var(--ok);background:transparent;border-radius:999px;padding:8px 12px;font-weight:700;font-size:.8rem;white-space:nowrap;min-height:var(--touch);display:inline-flex;align-items:center}
 .hd-l .call{display:none}
 .hd-sub{display:none}
 @media (max-width:1079px){:root{--hd-sub:52px}
@@ -84,7 +83,6 @@ body>header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;backgrou
   .hd-l .call{padding:10px;border:1px solid var(--line2);min-height:44px;min-width:44px;justify-content:center}
   .cartbtn{padding:10px 12px;min-height:44px}
   .hd-row{gap:8px}
-  .myorder{padding:7px 9px;font-size:.72rem;min-height:40px}
   input[type=text],input[type=tel],textarea,select{min-height:44px}
   .seg button{min-height:44px}
 }
