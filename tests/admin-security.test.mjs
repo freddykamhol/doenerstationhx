@@ -23,6 +23,7 @@ const date = new Date().toISOString();
 let dir, dbFile, base, child, smtpFixture, smtpWrongName;
 let smtpMessages = 0;
 let smtpReject = false;
+let holdSmtpMessage;
 const smtpData = [];
 let launchNext;
 let mariaFixture;
@@ -100,13 +101,17 @@ async function startSmtpFixture(name) {
         buffered = buffered.slice(end + 2);
         if (message) {
           if (line === '.') {
-            if (!smtpReject) {
-              smtpMessages++;
-              smtpData.push(content.join('\n'));
-            }
+            const mail = content.join('\n');
             content = [];
             message = false;
-            socket.write(smtpReject ? '451 Retry later\r\n' : '250 Message accepted\r\n');
+            const finish = () => {
+              if (!smtpReject) {
+                smtpMessages++;
+                smtpData.push(mail);
+              }
+              socket.write(smtpReject ? '451 Retry later\r\n' : '250 Message accepted\r\n');
+            };
+            if (!holdSmtpMessage?.(mail, finish, socket)) finish();
           } else content.push(line);
         } else if (line.startsWith('EHLO ')) socket.write('250-fixture\r\n250 AUTH PLAIN\r\n');
         else if (line.startsWith('AUTH PLAIN ')) socket.write('235 Authentication successful\r\n');
@@ -813,8 +818,29 @@ test('Verifizierte Adresse, lokaler SMTP-Fehler, persistenter Versand und Neusta
   await expectStatus('/api/orders', 422, {
     method: 'POST', body: { ...body, checkoutKey: randomBytes(16).toString('hex') }, headers: { Cookie: cookie },
   });
-  smtpReject = true;
-  const order = (await (await expectStatus('/api/orders', 201, { method: 'POST', body, headers: { Cookie: cookie } })).json()).order;
+  let blockedOrderMail;
+  let order;
+  holdSmtpMessage = (mail, finish, socket) => {
+    if (!mail.includes('-1-received@')) return false;
+    blockedOrderMail = { finish, socket };
+    return true;
+  };
+  try {
+    const response = await expectStatus('/api/orders', 201, { method: 'POST', body, headers: { Cookie: cookie } });
+    ({ order } = await response.json());
+    await until(() => Promise.resolve(blockedOrderMail), Boolean);
+    const urgent = 'urgent-buyer@example.invalid';
+    await expectStatus('/api/orders/confirm-email', 202, {
+      method: 'POST', body: { email: urgent, checkoutKey: randomBytes(16).toString('hex') },
+    });
+    await until(() => Promise.resolve(smtpData), (messages) =>
+      messages.some((mail) => mail.includes(urgent) && mail.includes('/email-bestaetigen#')));
+    assert.equal(blockedOrderMail.socket.destroyed, false);
+  } finally {
+    holdSmtpMessage = undefined;
+    smtpReject = true;
+    blockedOrderMail?.finish();
+  }
   const mailId = order.id + '-1-received';
   const jobs = async () => (await getDB()).mailQueue;
   const failed = await until(jobs, (entries) => entries?.some((job) => job.id === mailId && job.attempts === 1));

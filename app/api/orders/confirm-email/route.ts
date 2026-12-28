@@ -1,12 +1,12 @@
 import { getSessionUser, isDemo } from '@/lib/admin/auth';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { readJson, invalidRequest } from '@/lib/admin/request';
 import { mutate } from '@/lib/admin/store';
 import { consumeLimit } from '@/lib/admin/rate-limit';
 import { emailConfirmMail } from '@/lib/admin/mail-templates';
 import { isMailbox } from '@/lib/admin/integrations';
 import { randomToken, sha256 } from '@/lib/admin/crypto';
-import { canVerifyEmail, enqueueMail, mailOrigin } from '@/lib/admin/mail-queue';
+import { canVerifyEmail, enqueueMail, mailOrigin, sendQueuedConfirmation } from '@/lib/admin/mail-queue';
 import { emailCookie, emailProofMaxAge, emailTokenFormat, verifiedEmail } from '@/lib/admin/email-verification';
 
 export async function POST(req: Request) {
@@ -52,8 +52,9 @@ export async function POST(req: Request) {
     enqueueMail(db, tokenHash, 'email.verify', email, emailConfirmMail(token, origin));
     return true;
   });
-  return queued ? NextResponse.json({ queued: true }, { status: 202 }) :
-    NextResponse.json({ error: 'Die E-Mail-Bestätigung ist zurzeit nicht verfügbar.' }, { status: 503 });
+  if (!queued) return NextResponse.json({ error: 'Die E-Mail-Bestätigung ist zurzeit nicht verfügbar.' }, { status: 503 });
+  after(sendQueuedConfirmation);
+  return NextResponse.json({ queued: true }, { status: 202 });
 }
 
 export async function GET() {

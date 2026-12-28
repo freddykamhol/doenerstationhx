@@ -7,7 +7,14 @@ import type { MailTemplate } from './mail-templates';
 import { loadDB, mutate, type DB } from './store';
 
 const delays = [30_000, 120_000, 600_000, 1_800_000];
+const confirmationDelays = [5_000, 20_000, 60_000, 180_000];
 const retention = 30 * 86_400_000;
+type MailLane = 'confirmation' | 'orders';
+const worker = globalThis as typeof globalThis & {
+  doenerMailWorker?: ReturnType<typeof setInterval>;
+  doenerMailActiveLanes?: Set<MailLane>;
+};
+const activeLanes = worker.doenerMailActiveLanes ??= new Set<MailLane>();
 
 export function mailOrigin() {
   const origin = configuredAdminOrigin();
@@ -31,31 +38,33 @@ export function enqueueMail(db: DB, id: string, kind: string, to: string | undef
 
 let lastPrune = 0;
 
-async function deliver() {
-  const snapshot = await loadDB();
-  const now = Date.now();
-  if (now - lastPrune > 60_000) {
-    const keepEmail = (entry: NonNullable<DB['emailTokens']>[number]) => !!entry.tokenHash && Date.parse(entry.expiresAt) > now;
-    const keepJob = (entry: NonNullable<DB['mailQueue']>[number]) => now - entry.createdAt < retention;
-    if (snapshot.emailTokens?.some((entry) => !keepEmail(entry)) || snapshot.mailQueue?.some((entry) => !keepJob(entry))) {
-      await mutate((db) => {
-        db.emailTokens = (db.emailTokens ?? []).filter(keepEmail);
-        db.mailQueue = (db.mailQueue ?? []).filter(keepJob);
-      });
-    }
-    lastPrune = now;
+async function prune(snapshot: DB, now: number) {
+  if (now - lastPrune <= 60_000) return;
+  lastPrune = now;
+  const keepEmail = (entry: NonNullable<DB['emailTokens']>[number]) => !!entry.tokenHash && Date.parse(entry.expiresAt) > now;
+  const keepJob = (entry: NonNullable<DB['mailQueue']>[number]) => now - entry.createdAt < retention;
+  if (snapshot.emailTokens?.some((entry) => !keepEmail(entry)) || snapshot.mailQueue?.some((entry) => !keepJob(entry))) {
+    await mutate((db) => {
+      db.emailTokens = (db.emailTokens ?? []).filter(keepEmail);
+      db.mailQueue = (db.mailQueue ?? []).filter(keepJob);
+    });
   }
+}
+
+async function deliver(snapshot: DB, now: number, lane: MailLane) {
   const available = (entry: NonNullable<DB['mailQueue']>[number]) => entry.state === 'pending' &&
+    (entry.kind === 'email.verify') === (lane === 'confirmation') &&
     entry.dueAt <= now && now - entry.createdAt < retention && !!entry.payload && (!entry.lease || entry.lease.until <= now);
   if (!snapshot.settings.smtp.enabled || !snapshot.mailQueue?.some(available)) return;
   const lease = mariaRequested() ? randomToken(16) : undefined;
+  const current = lease ? null : await loadDB();
   const claim = lease ? await mutate((db) => {
     if (!db.settings.smtp.enabled) return null;
     const job = db.mailQueue?.find(available);
     if (!job) return null;
     job.lease = { token: lease, until: now + 120_000 };
     return { job, settings: db.settings };
-  }) : { job: snapshot.mailQueue.find(available), settings: snapshot.settings };
+  }) : current?.settings.smtp.enabled ? { job: current.mailQueue?.find(available), settings: current.settings } : null;
   const payload = claim?.job?.payload;
   if (!claim?.job || !payload) return;
   const { job } = claim;
@@ -81,7 +90,8 @@ async function deliver() {
       entry.sentAt = Date.now();
       delete entry.payload;
     } else {
-      const delay = delays[entry.attempts - 1];
+      const retryDelays = entry.kind === 'email.verify' ? confirmationDelays : delays;
+      const delay = retryDelays[entry.attempts - 1];
       if (delay === undefined || (entry.kind === 'email.verify' && Date.now() + delay >= entry.createdAt + 30 * 60_000)) {
         entry.state = 'failed';
         if (entry.kind === 'email.verify') delete entry.payload;
@@ -93,17 +103,38 @@ async function deliver() {
   });
 }
 
-const worker = globalThis as typeof globalThis & { doenerMailWorker?: ReturnType<typeof setInterval> };
+async function deliverInLane(snapshot: DB, now: number, lane: MailLane) {
+  if (activeLanes.has(lane)) return;
+  activeLanes.add(lane);
+  try { await deliver(snapshot, now, lane); }
+  finally { activeLanes.delete(lane); }
+}
+
+export async function sendQueuedConfirmation() {
+  try {
+    if (!activeLanes.has('confirmation')) await deliverInLane(await loadDB(), Date.now(), 'confirmation');
+  } catch {
+    console.error('E-Mail-Bestätigung konnte nicht verarbeitet werden.');
+  }
+}
 
 export function startMailWorker() {
   if (worker.doenerMailWorker) return;
-  let running = false;
+  let reading = false;
   worker.doenerMailWorker = setInterval(async () => {
-    if (running) return;
-    running = true;
-    try { await deliver(); }
+    if (reading || activeLanes.size === 2) return;
+    reading = true;
+    try {
+      const snapshot = await loadDB();
+      const now = Date.now();
+      await prune(snapshot, now);
+      for (const lane of ['confirmation', 'orders'] as const) {
+        void deliverInLane(snapshot, now, lane)
+          .catch(() => console.error('E-Mail-Warteschlange konnte nicht verarbeitet werden.'));
+      }
+    }
     catch { console.error('E-Mail-Warteschlange konnte nicht verarbeitet werden.'); }
-    finally { running = false; }
+    finally { reading = false; }
   }, 1000);
   worker.doenerMailWorker.unref();
 }
