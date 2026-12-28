@@ -202,7 +202,10 @@ before(async () => {
   };
   const next = path.join(target, 'next/dist/bin/next');
   if (production) {
-    const build = spawnSync(process.execPath, [next, 'build'], { cwd: dir, env, encoding: 'utf8', timeout: 180_000 });
+    const build = spawnSync(process.execPath, [next, 'build', '--webpack'], {
+      cwd: dir, env: { ...env, ...(process.env.SECURITY_TEST_WASM === '1' ? { NEXT_TEST_WASM: '1' } : {}) },
+      encoding: 'utf8', timeout: 180_000,
+    });
     assert.equal(build.status, 0, build.error?.message || build.stdout + build.stderr);
     process.stdout.write(build.stdout + build.stderr);
   }

@@ -4,6 +4,8 @@
 
 Die Node-Version steht in `.nvmrc`. Lokal startet `npm run dev` die Anwendung. Für den Produktionsbetrieb zuerst `npm run build` ausführen und anschließend mit `npm start` oder `node server.js` starten. Im Hosting-Panel den Projektstamm als Anwendungsstamm und `server.js` als Startdatei eintragen. Der Server verwendet die Variablen `PORT` und optional `HOST`.
 
+Der Produktions-Build verwendet Webpack, damit er auf Hosts mit einer älteren glibc auch mit den WASM-Bindings von Next.js gebaut werden kann. Nutze dafür `npm run build` aus diesem Projekt.
+
 | Variable | Verwendung |
 |---|---|
 | `ADMIN_ORIGIN` | Öffentliche Origin des Adminpanels und Shop-APIs inkl. Schema und ggf. Port, z. B. `https://shop.example.de`. Hinter einem Reverse Proxy in Produktion setzen. |
