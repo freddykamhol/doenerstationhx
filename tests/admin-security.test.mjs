@@ -166,7 +166,7 @@ async function startStripeFixture() {
 before(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'doenerstation-security-'));
   dbFile = path.join(dir, 'data/db.json');
-  for (const entry of ['app', 'lib', 'public', 'next.config.ts', 'package.json', 'package-lock.json', 'tsconfig.json', 'proxy.ts', 'instrumentation.ts', 'AGENTS.md']) {
+  for (const entry of ['app', 'lib', 'public', 'next.config.ts', 'package.json', 'package-lock.json', 'tsconfig.json', 'proxy.ts', 'instrumentation.ts', 'server.js', 'AGENTS.md']) {
     await fs.cp(path.join(root, entry), path.join(dir, entry), { recursive: true });
   }
   const deps = path.join(root, 'node_modules');
@@ -207,7 +207,10 @@ before(async () => {
     process.stdout.write(build.stdout + build.stderr);
   }
   launchNext = async (overrides = {}) => {
-    child = spawn(process.execPath, ['--require', stripePreload, next, production ? 'start' : 'dev', '--hostname', '127.0.0.1', '--port', String(port)], { cwd: dir, env: { ...env, ...overrides } });
+    const entry = production ? [path.join(dir, 'server.js')] : [next, 'dev', '--hostname', '127.0.0.1', '--port', String(port)];
+    child = spawn(process.execPath, ['--require', stripePreload, ...entry], {
+      cwd: dir, env: { ...env, HOST: '127.0.0.1', PORT: String(port), ...overrides },
+    });
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8');
       stream.on('data', (data) => { output = (output + data).slice(-18000); });

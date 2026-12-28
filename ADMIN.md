@@ -2,7 +2,7 @@
 
 ## Einrichtung und Upgrade
 
-Die Node-Version steht in `.nvmrc`. Lokal startet `npm run dev` die Anwendung. Für den Produktionsbetrieb sind `npm run build` und `npm start` vorgesehen.
+Die Node-Version steht in `.nvmrc`. Lokal startet `npm run dev` die Anwendung. Für den Produktionsbetrieb zuerst `npm run build` ausführen und anschließend mit `npm start` oder `node server.js` starten. Im Hosting-Panel den Projektstamm als Anwendungsstamm und `server.js` als Startdatei eintragen. Der Server verwendet die Variablen `PORT` und optional `HOST`.
 
 | Variable | Verwendung |
 |---|---|
