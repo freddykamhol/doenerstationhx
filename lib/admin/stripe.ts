@@ -1,16 +1,12 @@
 import Stripe from 'stripe';
 import { decryptSecret } from './crypto';
+import { configuredAdminOrigin } from './request';
 import type { OrderRec, Settings } from './store';
 
 export function checkoutOrigin() {
-  const value = process.env.ADMIN_ORIGIN;
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (url.origin !== value) return null;
-    if (process.env.STRIPE_MODE === 'live') return url.protocol === 'https:' ? url.origin : null;
-    return url.origin;
-  } catch { return null; }
+  const origin = configuredAdminOrigin();
+  if (!origin || (process.env.STRIPE_MODE === 'live' && !origin.startsWith('https://'))) return null;
+  return origin;
 }
 
 export function webhookSecret() {

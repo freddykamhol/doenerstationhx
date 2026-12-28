@@ -21,6 +21,10 @@ Webmaster-Konto und Masterpasswort werden bei der ersten Anmeldung eingerichtet,
 
 Die Produktion verwendet jetzt das Cookie `__Host-ds_admin`. Nutzer müssen sich erneut anmelden. Die Master-Freigabe gilt für die aktuelle Sitzung und läuft nach zehn Minuten ab. Eine Masterpasswort-Änderung hebt alle vorhandenen Master-Freigaben auf. Änderungen von Passwort, Aktivstatus oder Rolle widerrufen alle Sitzungen des betroffenen Kontos.
 
+### Anmeldung in Plesk
+
+Für diese Website muss `ADMIN_ORIGIN` auf `https://doenerstation-hoexter.de` zeigen, wenn die Variable gesetzt ist. Gib in Plesk nur die öffentliche Adresse ein, ohne `/admin`. Falls `/api/health` HTTP 503 liefert, prüfe zuerst die Datenhaltung. Für eine neue MariaDB-Installation ohne lokalen Datenbestand muss `DS_MARIADB_INITIALIZE=1` einmalig gesetzt sein. Für eine ausdrücklich lokal betriebene Neuinstallation setze `ADMIN_STORE=json`. Einen laufenden MariaDB-Shop bei einer Störung nicht auf JSON umstellen.
+
 ## Rollen und Testdaten
 
 - **Mitarbeiter** bearbeiten produktive Bestellungen und können Abholung oder Lieferung vorübergehend pausieren. Bestellungen gehören zum gemeinsamen Betriebsbestand. Das Projekt modelliert keine Zuweisung einzelner Bestellungen zu Mitarbeitern oder Filialen.

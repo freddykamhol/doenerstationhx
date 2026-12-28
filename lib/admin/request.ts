@@ -46,11 +46,37 @@ export async function readJson(req: Request, limit = 128 * 1024) {
 }
 
 export function invalidRequest(error: unknown) {
-  return Response.json({ error: 'Ungültige Anfrage' }, { status: error instanceof InvalidRequest ? error.status : 400 });
+  const status = error instanceof InvalidRequest ? error.status : 400;
+  if (status === 403) {
+    return Response.json({ error: 'Diese Anfrage wurde für die aktuelle Website-Adresse blockiert.' }, { status });
+  }
+  return Response.json({ error: 'Ungültige Anfrage' }, { status });
 }
 
+export function configuredAdminOrigin(): string | null | undefined {
+  const value = process.env.ADMIN_ORIGIN?.trim();
+  if (!value) return undefined;
+  if (!/^https?:\/\/[^/\s?#]+\/?$/i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.username || url.password || url.pathname !== '/' ? null : url.origin;
+  } catch { return null; }
+}
+
+const shopHost = 'doenerstation-hoexter.de';
+
 export function sameOrigin(req: Request): boolean {
-  const origin = req.headers.get('origin');
   const site = req.headers.get('sec-fetch-site');
-  return site !== 'cross-site' && site !== 'same-site' && (!origin || origin === (process.env.ADMIN_ORIGIN || new URL(req.url).origin));
+  if (site === 'cross-site' || site === 'same-site') return false;
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  const configured = configuredAdminOrigin();
+  if (configured !== undefined) return origin === configured;
+
+  // Plesk may construct the request URL using the internal HTTP origin.
+  const host = req.headers.get('host')?.toLowerCase();
+  const expected = process.env.NODE_ENV === 'production' && (host === shopHost || host === shopHost + ':443')
+    ? 'https://' + shopHost
+    : new URL(req.url).origin;
+  return origin === expected;
 }

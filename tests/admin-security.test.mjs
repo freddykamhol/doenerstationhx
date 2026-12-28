@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
-import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpServer, request as httpRequest } from 'node:http';
 import Stripe from 'stripe';
 import { createServer as createTLSServer } from 'node:tls';
 import { lookup } from 'node:dns/promises';
@@ -260,6 +260,45 @@ after(async () => {
   if (mariaFixture) await mariaFixture.stop();
   if (stripeFixture) await new Promise((resolve) => stripeFixture.close(resolve));
   if (dir) await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('Die kanonische Herkunft wird für den Login geprüft und ein Datenstore-Ausfall verständlich gemeldet', async () => {
+  const endpoint = '/api/auth/login';
+  await expectStatus(endpoint, 400, { method: 'POST', body: {}, headers: { Origin: base, 'Sec-Fetch-Site': 'same-origin' } });
+  const denied = await expectStatus(endpoint, 403, { method: 'POST', body: {}, headers: { Origin: 'https://other.invalid' } });
+  assert.match((await denied.json()).error, /Website-Adresse/);
+
+  const stop = () => new Promise((resolve) => { child.once('exit', resolve); child.kill(); });
+  await stop();
+  try {
+    await launchNext({ ADMIN_ORIGIN: base + '/' });
+    await expectStatus(endpoint, 400, { method: 'POST', body: {}, headers: { Origin: base } });
+    if (production) {
+      await stop();
+      await launchNext({ ADMIN_ORIGIN: '' });
+      const publicOrigin = 'https://doenerstation-hoexter.de';
+      const throughProxy = (origin, extra = {}) => new Promise((resolve, reject) => {
+        const req = httpRequest(base + endpoint, { method: 'POST', headers: {
+          Host: new URL(publicOrigin).host, Origin: origin,
+          'Content-Type': 'application/json', 'Content-Length': '2', ...extra,
+        } }, (res) => { res.resume(); resolve(res.statusCode); });
+        req.setTimeout(5000, () => req.destroy(new Error('Zeitlimit im Proxy-Test')));
+        req.once('error', reject);
+        req.end('{}');
+      });
+      assert.equal(await throughProxy(publicOrigin), 400);
+      assert.equal(await throughProxy('https://other.invalid', { 'X-Forwarded-Host': 'other.invalid' }), 403);
+    }
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) await stop();
+    await launchNext();
+  }
+  const snapshot = await fs.readFile(dbFile);
+  try {
+    await fs.writeFile(dbFile, '{"version":', { mode: 0o600 });
+    const unavailable = await expectStatus(endpoint, 503, { method: 'POST', body: { username: 'test', password: 'synthetisch' } });
+    assert.match((await unavailable.json()).error, /Datenspeicher/);
+  } finally { await fs.writeFile(dbFile, snapshot, { mode: 0o600 }); }
 });
 
 test('Direkte Adminseiten und geschützte APIs erfordern eine gültige Sitzung', async () => {

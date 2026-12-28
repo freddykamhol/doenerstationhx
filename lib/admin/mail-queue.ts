@@ -2,6 +2,7 @@ import { decryptSecret, randomToken } from './crypto';
 import { isMailbox, sendSmtp, targetConfigured } from './integrations';
 import { mariaRequested } from './mariadb-store';
 import { appendLog } from './log';
+import { configuredAdminOrigin } from './request';
 import type { MailTemplate } from './mail-templates';
 import { loadDB, mutate, type DB } from './store';
 
@@ -9,13 +10,10 @@ const delays = [30_000, 120_000, 600_000, 1_800_000];
 const retention = 30 * 86_400_000;
 
 export function mailOrigin() {
-  const configured = process.env.ADMIN_ORIGIN;
-  if (!configured) return null;
-  try {
-    const url = new URL(configured);
-    return url.origin === configured && (url.protocol === 'https:' ||
-      (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) ? url.origin : null;
-  } catch { return null; }
+  const origin = configuredAdminOrigin();
+  if (!origin) return null;
+  const url = new URL(origin);
+  return url.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(url.hostname) ? origin : null;
 }
 
 export function canVerifyEmail(db: DB) {

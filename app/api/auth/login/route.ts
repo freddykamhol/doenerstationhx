@@ -20,8 +20,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Benutzername und Passwort erforderlich' }, { status: 400 });
   }
   if (!consumeLimit('login', 60, 60_000)) return limited(60);
-  await ensureInit();
-  const db = await loadDB();
+  let db;
+  try {
+    await ensureInit();
+    db = await loadDB();
+  } catch {
+    return NextResponse.json({ error: 'Anmeldung derzeit nicht möglich. Der Datenspeicher ist nicht verfügbar.' }, { status: 503 });
+  }
   const user = db.users.find((u) => u.username.toLowerCase() === username);
   const key = 'account:' + (user?.id || 'unknown');
   if (activeVerifications >= 4) return limited(1);
